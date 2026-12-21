@@ -294,6 +294,8 @@ var strings = {
     "Animate opening applications": "Animar apps al abrirse",
     "Icons bounce while an app is launching": "Los iconos botan mientras una app arranca",
     "Show Trash in the Dock": "Mostrar papelera en el Dock",
+    "Show Apps in the Dock": "Mostrar Aplicaciones en el Dock",
+    "The Launchpad icon. Press SUPER + A to open it when hidden": "El icono de Launchpad. Pulsa SUPER + A para abrirlo cuando está oculto",
     "Show window previews": "Mostrar vistas previas",
     "Open windows appear as live previews next to the Trash, each with its app's icon": "Las ventanas abiertas aparecen como vistas previas junto a la Papelera, cada una con su icono",
     "Changes apply to the Dock immediately.": "Los cambios se aplican al Dock al momento.",
