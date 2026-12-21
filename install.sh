@@ -62,6 +62,7 @@
 #       --update          quiet update mode (used by macshell-update)
 #       --uninstall       remove MacShell (settings are kept)
 #       --no-lock         do not install MacLock
+#       --no-icons        do not install the MacOS-Like icon pack (macOS-style app icons for the Dock and Spotlight)
 #       --login-screen    use MacLock as the login screen (greetd + MacGreeter; Arch only, asks for sudo, needs MacShell installed)
 #       --remove-login-screen   put the previous display manager back and remove the login screen
 #       --login-status    print the login screen's state as one line of JSON (used by the graphical installer)
@@ -133,6 +134,7 @@ SKIP_SERVICES=0
 SKIP_AUTOSTART=0
 SKIP_RULES=0
 SKIP_LOCK=0
+SKIP_ICONS=0
 CHECK_ONLY=0
 LOCAL_ONLY=0
 AUTO_UPDATE=""
@@ -198,6 +200,7 @@ while [ $# -gt 0 ]; do
         --no-autostart) SKIP_AUTOSTART=1 ;;
         --no-rules) SKIP_RULES=1 ;;
         --no-lock) SKIP_LOCK=1 ;;
+        --no-icons) SKIP_ICONS=1 ;;
         --login-screen) LOGIN_ACTION=setup; SKIP_DEPS=1; MODE_FLAG=1 ;;
         --remove-login-screen) LOGIN_ACTION=remove; SKIP_DEPS=1; MODE_FLAG=1 ;;
         --login-status) LOGIN_ACTION=status; SKIP_DEPS=1; ASSUME_YES=1; MODE_FLAG=1 ;;
@@ -1001,6 +1004,79 @@ autostart_present() { # autostart_present <config file>
     return 1
 }
 
+# ───────────────────────── icon pack (MacOS-Like) ─────────────────────────
+# macOS-style app icons for the Dock and Spotlight. Third-party project (Scrimas/MacOS-Like, MIT); its own installer builds
+# the themes locally, so the installer downloads and runs it here during a normal install (skip with --no-icons).
+ICON_PACK_URL="${MACSHELL_ICON_PACK_URL:-https://raw.githubusercontent.com/Scrimas/MacOS-Like/main/install.sh}"
+ICON_THEME_NAME="MacOS-Like-Dark"
+
+icon_pack_present() {
+    local t
+    for t in "$ICON_THEME_NAME" "MacOS-Like-Light"; do
+        if [ -f "/usr/share/icons/$t/index.theme" ] || [ -f "$DATA_HOME/icons/$t/index.theme" ] || [ -f "$HOME/.icons/$t/index.theme" ]; then return 0; fi
+    done
+    return 1
+}
+
+apply_icon_theme() { # apply_icon_theme <theme>: use it for MacShell, qt6ct, GTK and dconf
+    local t="$1" f
+    mkdir -p "$ENV_DIR" 2>/dev/null || true
+    f="$ENV_DIR/env"
+    if [ -f "$f" ] && grep -qE '^[[:space:]]*(export[[:space:]]+)?QS_ICON_THEME=' "$f"; then
+        sedi -E "s|^[[:space:]]*(export[[:space:]]+)?QS_ICON_THEME=.*|export QS_ICON_THEME=$t|" "$f"
+    elif [ -f "$f" ] && grep -qE '^#[[:space:]]*export[[:space:]]+QS_ICON_THEME=' "$f"; then
+        sedi -E "0,/^#[[:space:]]*export[[:space:]]+QS_ICON_THEME=/{s|^#[[:space:]]*export[[:space:]]+QS_ICON_THEME=.*|export QS_ICON_THEME=$t|}" "$f"
+    else
+        printf 'export QS_ICON_THEME=%s\n' "$t" >> "$f" 2>/dev/null || true
+    fi
+    f="$CONFIG_HOME/qt6ct/qt6ct.conf"
+    if [ -f "$f" ]; then
+        if grep -q '^icon_theme=' "$f"; then sedi "s|^icon_theme=.*|icon_theme=$t|" "$f"
+        elif grep -q '^\[Appearance\]' "$f"; then sedi "/^\[Appearance\]/a icon_theme=$t" "$f"
+        else printf '\n[Appearance]\nicon_theme=%s\n' "$t" >> "$f"; fi
+    fi
+    for f in "$CONFIG_HOME/gtk-3.0/settings.ini" "$CONFIG_HOME/gtk-4.0/settings.ini"; do
+        [ -f "$f" ] || continue
+        if grep -q '^gtk-icon-theme-name=' "$f"; then sedi "s|^gtk-icon-theme-name=.*|gtk-icon-theme-name=$t|" "$f"
+        elif grep -q '^\[Settings\]' "$f"; then sedi "/^\[Settings\]/a gtk-icon-theme-name=$t" "$f"
+        else printf '\n[Settings]\ngtk-icon-theme-name=%s\n' "$t" >> "$f"; fi
+    done
+    have dconf && dconf write /org/gnome/desktop/interface/icon-theme "'$t'" 2>/dev/null || true
+    return 0
+}
+
+install_icon_pack() {
+    [ "$SKIP_ICONS" = 1 ] && return 0
+    [ "$UPDATE_MODE" = 1 ] && return 0
+    step "Icon pack (MacOS-Like)"
+    if icon_pack_present; then
+        ok "MacOS-Like icon pack already installed (switch it with: macos-like apply dark|light)"
+        return 0
+    fi
+    say "  macOS-style app icons for the Dock and Spotlight: the third-party MacOS-Like pack (Scrimas/MacOS-Like, MIT)."
+    say "  Its installer builds the themes in $DATA_HOME/icons (downloads about 17 MB; needs python3 with Pillow and rsvg-convert)."
+    if [ "$ASSUME_YES" != 1 ] && ! confirm "Install the MacOS-Like icon pack?" y; then
+        say "  skipped (install it later: curl -fsSL $ICON_PACK_URL | bash -s -- --yes --dark)"
+        return 0
+    fi
+    if ! have curl; then warn "curl is missing: icon pack skipped (install it by hand from https://github.com/Scrimas/MacOS-Like)"; return 0; fi
+    local tmp rc=0
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/macshell-icons.XXXXXX") || { warn "cannot create a temporary folder: icon pack skipped"; return 0; }
+    if curl -fsSL --retry 3 --retry-delay 2 "$ICON_PACK_URL" -o "$tmp/install.sh" && bash "$tmp/install.sh" --yes --dark; then
+        rc=0
+    else
+        rc=$?
+    fi
+    rm -rf "$tmp"
+    if [ "$rc" != 0 ]; then
+        warn "the MacOS-Like installer failed: icons were not changed (run ./install.sh again to retry)"
+        return 0
+    fi
+    apply_icon_theme "$ICON_THEME_NAME"
+    ok "icon pack installed: $ICON_THEME_NAME (change it with: macos-like apply dark|light)"
+    return 0
+}
+
 # ───────────────────────── doctor ─────────────────────────
 detect_icon_theme() {
     local t="" f c
@@ -1072,6 +1148,7 @@ run_doctor() {
     elif [ -n "${QT_QPA_PLATFORMTHEME:-}" ]; then d_ok "icon theme comes from the Qt platform theme ($QT_QPA_PLATFORMTHEME)"
     elif t=$(detect_icon_theme); then d_ok "icon theme: $t (macshell-start sets QS_ICON_THEME for the shell)"
     else d_bad "no icon theme found: Dock icons will be blank. Install one (sudo pacman -S papirus-icon-theme)"; fi
+    if icon_pack_present; then d_ok "MacOS-Like icon pack installed (macos-like apply dark|light)"; else say "  ${D}- MacOS-Like icon pack not installed (macOS-style app icons: run ./install.sh again, or https://github.com/Scrimas/MacOS-Like)${N}"; fi
     [ -f "$ENV_DIR/env" ] && d_ok "your environment file: $ENV_DIR/env" || say "  ${D}- no $ENV_DIR/env yet (the installer creates it)${N}"
     if has_inter_font; then d_ok "Inter font"; else d_bad "Inter font missing (sudo pacman -S inter-font)"; fi
 
@@ -2133,6 +2210,7 @@ if [ -n "$GUI_ROOT" ]; then install_gui_files || true; fi
 build_shaders "$DEST"
 write_env_template
 ensure_dirs
+install_icon_pack
 write_state
 # make Quickshell reload once, after every file is in place
 touch "$DEST/shell.qml"
