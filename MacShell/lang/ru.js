@@ -295,6 +295,8 @@ var strings = {
     "Animate opening applications": "Анимировать открытие приложений",
     "Icons bounce while an app is launching": "Значки подпрыгивают, пока приложение запускается",
     "Show Trash in the Dock": "Показывать корзину в Dock",
+    "Show Apps in the Dock": "Показывать «Программы» в Dock",
+    "The Launchpad icon. Press SUPER + A to open it when hidden": "Значок Launchpad. Нажмите SUPER + A, чтобы открыть его, когда он скрыт",
     "Show window previews": "Показывать превью окон",
     "Open windows appear as live previews next to the Trash, each with its app's icon": "Открытые окна видны как живые превью рядом с корзиной, у каждого значок приложения",
     "Changes apply to the Dock immediately.": "Изменения применяются к Dock сразу.",
