@@ -2593,8 +2593,9 @@ Scope {
     property string btBusy: ""             // mac of device currently connecting/disconnecting
     property string btError: ""
 
-    function btIconFor(name) {
-        var n = (name || "").toLowerCase();
+    function btIconFor(name, icon) {
+        var n = (name || "").toLowerCase(), ic = (icon || "").toLowerCase();
+        if (ic.indexOf("headset") >= 0 || ic.indexOf("headphone") >= 0) return "headphones";
         if (n.indexOf("headphone") >= 0 || n.indexOf("headset") >= 0 || n.indexOf("earbud") >= 0 || n.indexOf("airpod") >= 0 || n.indexOf("buds") >= 0 || n.indexOf("wh-") >= 0 || n.indexOf("wf-") >= 0) return "headphones";
         if (n.indexOf("mouse") >= 0 || n.indexOf("trackpad") >= 0 || n.indexOf("magic mouse") >= 0) return "mouse";
         if (n.indexOf("keyboard") >= 0 || n.indexOf("keychron") >= 0) return "keyboard";
@@ -2615,10 +2616,11 @@ Scope {
             + "timeout 4 bluetoothctl devices 2>/dev/null </dev/null | while read -r _ mac name; do "
             + "[ -n \"$mac\" ] || continue; "
             + "i=$(timeout 3 bluetoothctl info \"$mac\" 2>/dev/null </dev/null); "
-            + "pr=$(printf '%s\\n' \"$i\" | grep -Ec 'Paired: yes|Bonded: yes'); "
-            + "c=$(printf '%s\\n' \"$i\" | grep -c 'Connected: yes'); "
+            + "pr=$(printf '%s\\n' \"$i\" | grep -Eq 'Paired: yes|Bonded: yes' && echo 1 || echo 0); "
+            + "c=$(printf '%s\\n' \"$i\" | grep -q 'Connected: yes' && echo 1 || echo 0); "
             + "b=$(printf '%s\\n' \"$i\" | sed -n 's/.*Battery Percentage: 0x[0-9a-fA-F]* (\\([0-9]*\\)).*/\\1/p' | head -n1); "
-            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$name\"; "
+            + "ic=$(printf '%s\\n' \"$i\" | sed -n 's/^[[:space:]]*Icon: //p' | head -n1); "
+            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$ic\" \"$name\"; "
             + "done"
         ]
         stdout: StdioCollector {
@@ -2630,11 +2632,11 @@ Scope {
                     if (l.indexOf("P:") === 0) { on = l.toLowerCase().indexOf("yes") >= 0; continue; }
                     if (l.indexOf("D:") !== 0) continue;
                     var f = l.substring(2).split("\t");
-                    if (f.length < 5 || !f[0]) continue;
-                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[4] || "").trim() || mac;
+                    if (f.length < 6 || !f[0]) continue;
+                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[5] || "").trim() || mac;
                     // BlueZ names an unnamed device after its address with dashes: show those last
                     if (isConn) { connCount++; if (!firstConnName) firstConnName = name; }
-                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name) });
+                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name, f[4]) });
                 }
                 root.btOn = on;
                 devList.sort(function (a, b) {
@@ -5975,11 +5977,12 @@ Scope {
                                     var nm = "", g = "bluetooth";
                                     for (var i = 0; i < root.btDevices.length; i++) {
                                         var d = root.btDevices[i];
-                                        if (d.connected) { nm = d.name; g = root.btIconFor(d.name); break; }
+                                        if (d.connected) { nm = d.name; g = d.icon || root.btIconFor(d.name); break; }
                                     }
                                     island.btLabel = nm || root.btConnectedName || I18n.tr("Device connected");
                                     island.btIcon = g === "headphones" ? "headphones" : "bluetooth";
-                                    island.btPods = nm.toLowerCase().indexOf("airpod") >= 0;
+                                    // earbuds / headsets (including AirPods under any name) get the small AirPods animation
+                                    island.btPods = g === "headphones" || nm.toLowerCase().indexOf("airpod") >= 0;
                                     island.btShow = true;
                                     islandBtTimer.restart();
                                 }
