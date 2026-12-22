@@ -415,7 +415,7 @@ Scope {
         "notifDnd", "dnd", "nightOn", "keepAwake",
         "kbRepeatRate", "kbRepeatDelay", "mouseSens", "mouseNatural", "tpNatural", "tpTap", "tpDwt", "tpScroll"]
     // Optional bar widgets; tray and Spotlight use their existing showTray/showSearch settings.
-    property var barWidgets: ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
+    property var barWidgets: ["appleMenu", "appMenus", "dynamicIsland", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
     function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
     function resolvedBarLogoUrl() {
         var p = String(barCustomLogoPath || "").trim();
@@ -4193,7 +4193,7 @@ Scope {
         showTray = true; showSearch = true;
         spotlightEnabled = true; ccEnabled = true; notificationsEnabled = true; clockAppEnabled = true; ccStyle = "tiles";
         barLogoMode = "arch"; barCustomLogoPath = "";
-        barWidgets = ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
+        barWidgets = ["appleMenu", "appMenus", "dynamicIsland", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
         ccControls = ccDefault.slice(); ccPos = []; ccSizes = [];
         uiScaleAuto = true; uiScaleManual = 1.0;
     }
@@ -5836,7 +5836,7 @@ Scope {
                     // ── centre: workspaces (minimal, text only) ──
                     Row {
                         id: wsRow
-                        visible: root.barWidgetEnabled("workspaces")
+                        visible: root.barWidgetEnabled("workspaces") && !root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         height: 28
@@ -5882,6 +5882,195 @@ Scope {
                         WheelHandler {
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: event => root.hlWorkspace(event.angleDelta.y > 0 ? "e-1" : "e+1")
+                        }
+                    }
+
+                    // ── centre: Dynamic Island (music, Bluetooth device, volume) ──
+                    Item {
+                        id: island
+                        visible: root.barWidgetEnabled("dynamicIsland")
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 28
+                        transformOrigin: Item.Center
+                        scale: root.barWidgetScale
+
+                        readonly property var pl: root.player
+                        readonly property bool hasMusic: pl !== null && pl !== undefined && pl.trackTitle !== undefined && pl.trackTitle !== ""
+                        property bool musicHold: false
+                        property bool btShow: false
+                        property bool btPrimed: false
+                        property int prevBt: 0
+                        property string btLabel: ""
+                        property string btIcon: "bluetooth"
+                        readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
+                        readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
+                        readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
+                        width: mode === "idle" ? 46 : (mode === "volume" ? 112 : (mode === "bt" ? 176 : 208))
+                        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+                        Connections {
+                            target: island.pl
+                            function onIsPlayingChanged() {
+                                if (!island.pl) return;
+                                if (island.pl.isPlaying) { island.musicHold = true; musicCollapse.stop(); }
+                                else if (island.hasMusic) musicCollapse.restart();
+                            }
+                        }
+                        Timer { id: musicCollapse; interval: 5000; onTriggered: island.musicHold = false }
+                        Connections {
+                            target: root
+                            function onBtConnectedChanged() {
+                                if (!island.btPrimed) { island.btPrimed = true; island.prevBt = root.btConnected; return; }
+                                if (root.btConnected > island.prevBt && root.btConnected > 0) {
+                                    var nm = "", g = "bluetooth";
+                                    for (var i = 0; i < root.btDevices.length; i++) {
+                                        var d = root.btDevices[i];
+                                        if (d.connected) { nm = d.name; g = root.btIconFor(d.name); break; }
+                                    }
+                                    island.btLabel = nm || root.btConnectedName || I18n.tr("Device connected");
+                                    island.btIcon = g === "headphones" ? "headphones" : "bluetooth";
+                                    island.btShow = true;
+                                    islandBtTimer.restart();
+                                }
+                                island.prevBt = root.btConnected;
+                            }
+                        }
+                        Timer { id: islandBtTimer; interval: 4000; onTriggered: island.btShow = false }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: height / 2
+                            color: Qt.rgba(0.04, 0.04, 0.05, 0.94)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.10)
+                        }
+
+                        // idle: small dot
+                        Rectangle {
+                            visible: island.mode === "idle"
+                            anchors.centerIn: parent
+                            width: 6; height: 6; radius: 3
+                            color: Qt.rgba(1, 1, 1, 0.75)
+                        }
+
+                        // volume: speaker + level bar
+                        Row {
+                            visible: island.mode === "volume"
+                            anchors.centerIn: parent
+                            spacing: 7
+                            Glyph {
+                                width: 16; height: 16
+                                kind: "speaker"
+                                level: root.muted ? 0 : (root.volume < 0.34 ? 1 : (root.volume < 0.67 ? 2 : 3))
+                                color: "white"
+                            }
+                            Rectangle {
+                                width: 62; height: 5; radius: 2.5
+                                color: Qt.rgba(1, 1, 1, 0.25)
+                                Rectangle {
+                                    width: parent.width * (root.muted ? 0 : Math.max(0, Math.min(1, root.volume)))
+                                    height: parent.height; radius: parent.radius
+                                    color: "white"
+                                }
+                            }
+                        }
+
+                        // Bluetooth: device connected
+                        Row {
+                            visible: island.mode === "bt"
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Glyph {
+                                width: 16; height: 16
+                                kind: island.btIcon
+                                color: "white"
+                            }
+                            Text {
+                                width: Math.min(implicitWidth, 134)
+                                elide: Text.ElideRight
+                                text: island.btLabel
+                                color: "white"
+                                font.family: root.fontForWeight(Font.DemiBold, root.boldFontFamily)
+                                font.pixelSize: 12; font.weight: Font.DemiBold
+                            }
+                        }
+
+                        // music: cover, title / artist and the three controls
+                        Row {
+                            visible: island.mode === "music"
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Item {
+                                width: 22; height: 22
+                                Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
+                                Glyph {
+                                    visible: islArt.status !== Image.Ready
+                                    anchors.centerIn: parent
+                                    width: 14; height: 14; kind: "note"; color: "white"
+                                }
+                                Image {
+                                    id: islArt
+                                    anchors.fill: parent
+                                    source: island.pl && island.pl.trackArtUrl ? island.pl.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: islArtMask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 1.0
+                                    }
+                                }
+                            }
+                            Column {
+                                width: 92
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 0
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackTitle ? island.pl.trackTitle : ""
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.DemiBold, root.boldFontFamily)
+                                    font.pixelSize: 11; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackArtist ? island.pl.trackArtist : ""
+                                    color: Qt.rgba(1, 1, 1, 0.62)
+                                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
+                                    font.pixelSize: 10
+                                }
+                            }
+                            Repeater {
+                                model: ["prev", "play", "next"]
+                                delegate: Item {
+                                    id: ibtn
+                                    required property string modelData
+                                    width: 20; height: 22
+                                    Glyph {
+                                        anchors.centerIn: parent
+                                        width: 15; height: 15
+                                        kind: ibtn.modelData === "play" ? (island.pl && island.pl.isPlaying ? "pause" : "play") : ibtn.modelData
+                                        color: "white"
+                                        opacity: ima.pressed ? 0.6 : 1
+                                    }
+                                    MouseArea {
+                                        id: ima
+                                        anchors.fill: parent
+                                        enabled: island.pl !== null && island.pl !== undefined
+                                        onClicked: {
+                                            if (ibtn.modelData === "prev") island.pl.previous();
+                                            else if (ibtn.modelData === "next") island.pl.next();
+                                            else island.pl.togglePlaying();
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
