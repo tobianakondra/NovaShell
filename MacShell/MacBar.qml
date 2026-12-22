@@ -5888,7 +5888,7 @@ Scope {
                     // ── centre: Dynamic Island (music, Bluetooth device, volume) ──
                     Item {
                         id: island
-                        visible: root.barWidgetEnabled("dynamicIsland") && mode !== "idle"
+                        visible: root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 4
                         height: Math.max(18, parent.height - 8)
@@ -5906,7 +5906,7 @@ Scope {
                         readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "volume" ? 112 : 40
+                        width: mode === "idle" ? 104 : (mode === "volume" ? 128 : 112)
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
