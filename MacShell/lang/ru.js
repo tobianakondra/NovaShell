@@ -518,6 +518,8 @@ var strings = {
     "Dark Mode": "Тёмный режим",
     "Now Playing": "Сейчас играет",
     "Not Playing": "Ничего не играет",
+    "Screenshot": "Снимок экрана",
+    "Select area": "Выбрать область",
     "Screen Recording": "Запись экрана",
     "Screen Sharing": "Общий экран",
     "Microphone": "Микрофон",

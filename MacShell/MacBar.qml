@@ -391,6 +391,7 @@ Scope {
     property var ccSizes: []
     property bool ccEditing: false             // Control Center is in "Edit Controls" mode (shows the empty cells and two spare rows)
     property bool ccMigRec: false              // one-time: add the Screen Recording tile to an existing Control Center layout
+    property bool ccMigShot: false             // one-time: add the Screenshot tile to an existing Control Center layout
     property bool recording: false
     property int recSecs: 0
     property var otherConnections: []
@@ -410,7 +411,7 @@ Scope {
         "barStyle", "barGlass", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "barBgOpacity", "glassRealtime", "liveWallGlass", "glassDebug", "wallpaperPath", "use24h", "language", "showDate",
         "showSeconds", "showBatteryPercent", "showTray", "showSearch",
         "spotlightEnabled", "reduceMotion", "ccEnabled", "notificationsEnabled", "clockAppEnabled", "ccStyle", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
-        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
+        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "ccMigShot", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
         "lockClockStyle", "switcherStyle", "lockClockFont", "lockClockWeight", "lockClockMaterial", "lockClockIntensity", "lockClockTint", "lockClockDate", "autoContrast", "wallpaperAppearance", "wpPairLight", "wpPairDark",
         "notifDnd", "dnd", "nightOn", "keepAwake",
         "kbRepeatRate", "kbRepeatDelay", "mouseSens", "mouseNatural", "tpNatural", "tpTap", "tpDwt", "tpScroll"]
@@ -454,6 +455,7 @@ Scope {
         { id: "keepawake",  label: I18n.tr("Keep Awake"),    glyph: "coffee",     w: 1, h: 1, sizes: ccBtnSizes },
         { id: "gaming",     label: I18n.tr("Game Mode"),     glyph: "gamepad",    w: 2, h: 1, sizes: ccBtnSizes },
         { id: "record",     label: I18n.tr("Screen Recording"), glyph: "record",  w: 2, h: 1, sizes: ccBtnSizes },
+        { id: "screenshot", label: I18n.tr("Screenshot"),     glyph: "camera",    w: 1, h: 1, sizes: ccBtnSizes },
         { id: "nowplaying", label: I18n.tr("Now Playing"),   glyph: "note",       w: 2, h: 2, sizes: [[2, 2], [4, 1], [4, 2]] },
         { id: "display",    label: I18n.tr("Display"),       glyph: "sun",        w: 4, h: 1, sizes: [[4, 1]] },
         { id: "sound",      label: I18n.tr("Sound"),         glyph: "speaker",    w: 4, h: 1, sizes: [[4, 1]] }
@@ -3873,6 +3875,15 @@ Scope {
         Quickshell.execDetached(["sh", "-c", shotFinishScript, "sh", screenshotDir, save ? "1" : "0", screenshotClipboard ? "1" : "0",
                                  screenshotNotify ? "1" : "0", tmp, geom, screenshotDesktop ? "1" : "0"]);
     }
+    // Control Center tile: close the panel first so it is not part of the frozen snapshot, then open the picker
+    property bool shotQueued: false
+    Timer { id: shotAfterCC; interval: 260; onTriggered: { root.shotQueued = false; root.shotStart(); } }
+    function shotFromCC() {
+        if (root.shotQueued) return;
+        root.shotQueued = true;
+        root.ccRequest(false);
+        shotAfterCC.restart();
+    }
     function shotStart() {
         if (shotOpen) { shotClose(); return; }
         if (shotBusy) return;
@@ -4262,6 +4273,11 @@ Scope {
                 root.ccMigRec = true;
                 var cl = root.ccControls.slice();
                 if (cl.indexOf("record") < 0) { var fi = cl.indexOf("focus"); cl.splice(fi >= 0 ? fi + 1 : cl.length, 0, "record"); root.ccControls = cl; }
+            }
+            if (!root.ccMigShot) {
+                root.ccMigShot = true;
+                var cs = root.ccControls.slice();
+                if (cs.indexOf("screenshot") < 0) { var si = cs.indexOf("record"); cs.splice(si >= 0 ? si + 1 : cs.length, 0, "screenshot"); root.ccControls = cs; }
             }
             root.settingsReady = true;
             inputApplyT.restart();
@@ -8833,6 +8849,7 @@ Scope {
                         case "display": return cDisplay;
                         case "sound": return cSound;
                         case "record": return cRecord;
+                        case "screenshot": return cShot;
                         case "gaming": return cGaming;
                         }
                         return null;
@@ -8909,6 +8926,16 @@ Scope {
                             title: root.recording ? "Stop" : I18n.tr("Record")
                             subtitle: root.recording ? root.recTime() : I18n.tr("Screen")
                             onClicked: root.toggleRecording()
+                        }
+                    }
+                    Component {
+                        id: cShot
+                        CCButton {
+                            t: ccPal; gx: ccg
+                            kind: "camera"
+                            title: I18n.tr("Screenshot")
+                            subtitle: I18n.tr("Select area")
+                            onClicked: root.shotFromCC()
                         }
                     }
                     Component {
