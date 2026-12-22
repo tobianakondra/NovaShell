@@ -6170,9 +6170,9 @@ Scope {
                             Item {
                                 id: islStopBtn
                                 anchors.right: parent.right
-                                anchors.rightMargin: 10
+                                anchors.rightMargin: 9
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 26; height: 26
+                                width: Math.min(26, Math.max(14, parent.height - 8)); height: width
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: width / 2
@@ -6182,7 +6182,7 @@ Scope {
                                 }
                                 Rectangle {
                                     anchors.centerIn: parent
-                                    width: 9; height: 9; radius: 2
+                                    width: Math.max(6, Math.round(islStopBtn.width * 0.34)); height: width; radius: 2
                                     color: "#FF453A"
                                     scale: islStopMa.pressed ? 0.82 : 1
                                     Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
