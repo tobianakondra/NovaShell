@@ -1134,6 +1134,25 @@ Scope {
                 ctx.lineWidth = 2;
                 ctx.beginPath(); ctx.arc(9, 14.3, 1.7, 0.25, PI - 0.25); ctx.stroke();
                 ctx.lineWidth = 1.5;
+            } else if (k === "belloff") {
+                // slashed bell (Do Not Disturb)
+                ctx.beginPath(); ctx.moveTo(3.4, 12.9);
+                ctx.bezierCurveTo(4.6, 11.8, 5.0, 10.6, 5.0, 8.2);
+                ctx.bezierCurveTo(5.0, 5.6, 6.8, 3.9, 9.0, 3.9);
+                ctx.bezierCurveTo(11.2, 3.9, 13.0, 5.6, 13.0, 8.2);
+                ctx.bezierCurveTo(13.0, 10.6, 13.4, 11.8, 14.6, 12.9);
+                ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+                line(9, 2.2, 9, 3.9);
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(9, 14.3, 1.7, 0.25, PI - 0.25); ctx.stroke();
+                ctx.save();
+                ctx.strokeStyle = "#0B0B0C";
+                ctx.lineWidth = 3.2;
+                ctx.beginPath(); ctx.moveTo(3.2, 3.2); ctx.lineTo(14.8, 14.8); ctx.stroke();
+                ctx.restore();
+                ctx.lineWidth = 1.7;
+                ctx.beginPath(); ctx.moveTo(3.2, 3.2); ctx.lineTo(14.8, 14.8); ctx.stroke();
+                ctx.lineWidth = 1.5;
             } else if (k === "close") {
                 line(5, 5, 13, 13); line(13, 5, 5, 13);
             } else if (k === "gear") {
@@ -5898,14 +5917,19 @@ Scope {
                         readonly property bool hasMusic: pl !== null && pl !== undefined && pl.trackTitle !== undefined && pl.trackTitle !== ""
                         property bool musicHold: false
                         property bool expanded: false
+                        property bool dndShow: false
+                        property bool dndPrimed: false
+                        property bool prevDnd: false
                         property bool btShow: false
                         property bool btPrimed: false
                         property int prevBt: 0
+                        // ignore the initial load of the setting: pulse only when the user turns Do Not Disturb on
+                        Timer { interval: 1500; running: true; onTriggered: { island.prevDnd = root.notifDnd; island.dndPrimed = true; } }
                         property string btLabel: ""
                         property string btIcon: "bluetooth"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
-                        readonly property string mode: btShow ? "bt" : (showMusic ? "music" : "idle")
-                        width: expanded ? 320 : (mode === "idle" ? 104 : (mode === "bt" ? 104 : 148))
+                        readonly property string mode: dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
+                        width: expanded ? 320 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? 104 : 148)))
                         height: expanded ? 176 : Math.max(18, parent.height - 2)
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
@@ -5948,6 +5972,19 @@ Scope {
                             }
                         }
                         Timer { id: islandBtTimer; interval: 4000; onTriggered: island.btShow = false }
+                        Connections {
+                            target: root
+                            function onNotifDndChanged() {
+                                if (!island.dndPrimed) return;
+                                if (root.notifDnd && !island.prevDnd) {
+                                    island.expanded = false;
+                                    island.dndShow = true;
+                                    islandDndTimer.restart();
+                                }
+                                island.prevDnd = root.notifDnd;
+                            }
+                        }
+                        Timer { id: islandDndTimer; interval: 3000; onTriggered: island.dndShow = false }
 
                         Rectangle {
                             anchors.fill: parent
@@ -5963,6 +6000,30 @@ Scope {
                             onClicked: {
                                 if (island.expanded) island.expanded = false;
                                 else if (island.hasMusic) island.expanded = true;
+                            }
+                        }
+
+                        // Do Not Disturb pulse: red slashed bell on the left, "Silent" on the right
+                        Item {
+                            visible: island.mode === "dnd" && !island.expanded
+                            anchors.fill: parent
+                            opacity: visible ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Glyph {
+                                x: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 20; height: 20
+                                kind: "belloff"
+                                color: "#FF5536"
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Silent"
+                                color: "#FF5536"
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 15; font.weight: Font.DemiBold
                             }
                         }
 
