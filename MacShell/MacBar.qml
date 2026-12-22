@@ -5918,6 +5918,7 @@ Scope {
                         property bool musicHold: false
                         property bool expanded: false
                         property bool dndShow: false
+                        property bool dndSilent: true
                         property bool dndPrimed: false
                         property bool prevDnd: false
                         property bool btShow: false
@@ -5976,8 +5977,9 @@ Scope {
                             target: root
                             function onNotifDndChanged() {
                                 if (!island.dndPrimed) return;
-                                if (root.notifDnd && !island.prevDnd) {
+                                if (root.notifDnd !== island.prevDnd) {
                                     island.expanded = false;
+                                    island.dndSilent = root.notifDnd;
                                     island.dndShow = true;
                                     islandDndTimer.restart();
                                 }
@@ -6003,7 +6005,7 @@ Scope {
                             }
                         }
 
-                        // Do Not Disturb pulse: red slashed bell on the left, "Silent" on the right
+                        // Do Not Disturb pulse: red slashed bell + "Silent" when on, white bell + "Ring" when off
                         Item {
                             visible: island.mode === "dnd" && !island.expanded
                             anchors.fill: parent
@@ -6013,15 +6015,15 @@ Scope {
                                 x: 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 20; height: 20
-                                kind: "belloff"
-                                color: "#FF5536"
+                                kind: island.dndSilent ? "belloff" : "bell"
+                                color: island.dndSilent ? "#FF5536" : "white"
                             }
                             Text {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 18
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Silent"
-                                color: "#FF5536"
+                                text: island.dndSilent ? "Silent" : "Ring"
+                                color: island.dndSilent ? "#FF5536" : "white"
                                 font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
                                 font.pixelSize: 15; font.weight: Font.DemiBold
                             }
