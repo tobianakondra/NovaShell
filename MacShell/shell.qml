@@ -110,6 +110,20 @@ ShellRoot {
         // where the crash really was (SafeCapture keeps a capture alive until its in-flight frame is done), so the pause can be short.
         Timer { id: churnRelease; interval: 350; onTriggered: sharedHub.churn = false }
 
+        // ── render on demand: the Liquid Glass only streams while something changes or moves ──
+        // The bar, the Dock and the widgets keep their last glass picture at rest: their backdrop textures are live only
+        // while a window moves / a monitor event arrives (geoHot, churn, ...), while a glass panel is open or the pointer is
+        // on the Dock, or for a short moment after a change (pulseGlass). At rest no texture is re-rendered and no window repaints.
+        property bool glassPulse: false
+        Timer { id: glassPulseT; onTriggered: sharedHub.glassPulse = false }
+        function pulseGlass(ms) { glassPulseT.interval = ms || 1000; sharedHub.glassPulse = true; glassPulseT.restart(); }
+        property bool glassWarm: true
+        Timer { interval: 4500; running: true; onTriggered: sharedHub.glassWarm = false }
+        property bool glassBarBusy: false
+        property bool glassDockBusy: false
+        readonly property bool glassStreaming: geoHot || churn || storm || preClose || glassPulse || glassWarm || glassBarBusy || glassDockBusy
+        onWallpaperMapChanged: if (Object.keys(wallpaperMap).length > 0) pulseGlass(1200)
+
         // ── closing on purpose: go quiet first, then close ──
         // When the person clicks Close / Quit, every live capture stops for ~150 ms BEFORE the close request is sent, so no frame is
         // in flight when the window disappears. (A window that closes by itself is covered by SafeCapture's grace period.)

@@ -70,12 +70,15 @@ Item {
 
     property var now: new Date()
 
-    // Update often enough that the second ticks glide smoothly.
+    // Tick once a second (the old 33 ms timer repainted the whole desktop layer 30 times a second, awake or covered).
     Timer {
-        interval: 33
+        interval: 1000 - new Date().getMilliseconds()
         repeat: true
         running: !w.preview
-        onTriggered: w.now = new Date()
+        onTriggered: {
+            w.now = new Date()
+            interval = 1000 - w.now.getMilliseconds()     // stay aligned on the second boundary
+        }
     }
 
     readonly property string liveTime: {
