@@ -5932,6 +5932,28 @@ Scope {
                         readonly property bool hasMusic: pl !== null && pl !== undefined && pl.trackTitle !== undefined && pl.trackTitle !== ""
                         property bool musicHold: false
                         property bool expanded: false
+                        // lyrics (fetched like the Player widget: LRCLIB synced first, Genius plain-text fallback)
+                        property bool lyricsOn: false
+                        property var lyrics: []
+                        property bool lyricsSynced: false
+                        property string lyricsState: "idle"
+                        property string lyricsReqKey: ""
+                        property string lrcTitle: ""
+                        property string lrcArtist: ""
+                        property string lrcAlbum: ""
+                        property string lrcDur: ""
+                        readonly property string trackKey: pl ? (pl.trackTitle + "|" + pl.trackArtist + "|" + pl.trackAlbum + "|" + Math.round(pl.lengthSupported ? pl.length : 0)) : ""
+                        readonly property int lyricIdx: {
+                            var L = lyrics;
+                            if (!lyricsSynced || !L || L.length === 0) return -1;
+                            var p = (pl ? pl.position : 0) + 0.3, lo = 0, hi = L.length - 1, r = -1;
+                            while (lo <= hi) {
+                                var mid = (lo + hi) >> 1;
+                                if (L[mid].t <= p) { r = mid; lo = mid + 1; } else hi = mid - 1;
+                            }
+                            return r;
+                        }
+                        onExpandedChanged: if (!expanded) lyricsOn = false
                         property bool dndShow: false
                         property bool dndSilent: true
                         property bool dndPrimed: false
@@ -5946,8 +5968,8 @@ Scope {
                         property string btIcon: "bluetooth"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: root.recording ? "record" : (dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle")))
-                        width: expanded ? 320 : (mode === "record" ? 240 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148))))
-                        height: expanded ? 176 : (mode === "record" ? Math.max(46, barBg.height + 16) : Math.max(18, parent.height - 2))
+                        width: expanded ? 320 : (mode === "record" ? 168 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148))))
+                        height: expanded ? (lyricsOn ? 260 : 176) : Math.max(18, parent.height - 2)
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         function fmt(sec) {
@@ -5959,9 +5981,84 @@ Scope {
                             return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
                         }
                         Timer {
-                            interval: 500; repeat: true
+                            interval: island.lyricsOn ? 250 : 500; repeat: true
                             running: island.expanded && !!island.pl && island.pl.isPlaying
                             onTriggered: { try { island.pl.positionChanged(); } catch (e) { } }
+                        }
+
+                        // ── lyrics fetching (same sources as MacWidgets) ──
+                        onTrackKeyChanged: {
+                            lyrics = []; lyricsSynced = false; lyricsState = "idle"; lyricsReqKey = "";
+                            if (lyricsOn) islandLrcSoon.restart();
+                        }
+                        function fetchLyrics() {
+                            if (!pl || pl.trackTitle === undefined || pl.trackTitle === "") return;
+                            if (islandLrcProc.running) return;
+                            lyricsReqKey = trackKey;
+                            lrcTitle = pl.trackTitle || ""; lrcArtist = pl.trackArtist || ""; lrcAlbum = pl.trackAlbum || "";
+                            lrcDur = String(Math.round(pl.lengthSupported ? pl.length : 0));
+                            lyricsState = "loading";
+                            islandLrcProc.running = true;
+                        }
+                        function parseLrc(txt) {
+                            var out = [], lines = String(txt).split(/\r?\n/);
+                            for (var i = 0; i < lines.length; i++) {
+                                var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+                                while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+                                if (times.length === 0) continue;
+                                var text = line.replace(/\[[^\]]*\]/g, "").trim();
+                                for (var j = 0; j < times.length; j++) out.push({ t: times[j], text: text });
+                            }
+                            out.sort(function (a, b) { return a.t - b.t; });
+                            return out;
+                        }
+                        function applyLyrics(raw) {
+                            var o = null;
+                            try { o = JSON.parse(raw); } catch (err) { }
+                            if (Array.isArray(o)) {
+                                var pick = null;
+                                for (var i = 0; i < o.length; i++) {
+                                    if (o[i].syncedLyrics) { pick = o[i]; break; }
+                                    if (!pick && o[i].plainLyrics) pick = o[i];
+                                }
+                                o = pick;
+                            }
+                            if (!o || o.instrumental) { lyrics = []; lyricsSynced = false; lyricsState = "none"; return; }
+                            if (o.syncedLyrics) {
+                                var l = parseLrc(o.syncedLyrics);
+                                if (l.length > 0) { lyrics = l; lyricsSynced = true; lyricsState = "ok"; return; }
+                            }
+                            if (o.plainLyrics) {
+                                var ps = String(o.plainLyrics).split(/\r?\n/), lines = [];
+                                for (var k = 0; k < ps.length; k++) if (ps[k].trim() !== "") lines.push({ t: -1, text: ps[k].trim() });
+                                if (lines.length > 0) { lyrics = lines; lyricsSynced = false; lyricsState = "ok"; return; }
+                            }
+                            lyrics = []; lyricsSynced = false; lyricsState = "none";
+                        }
+                        Timer { id: islandLrcSoon; interval: 500; onTriggered: island.fetchLyrics() }
+                        Process {
+                            id: islandLrcProc
+                            command: ["sh", "-c",
+                                "UA='macshell-widgets (quickshell)'; "
+                                + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
+                                + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
+                                + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
+                                + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
+                                + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+                                + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
+                                + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
+                                + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
+                                "sh", island.lrcTitle, island.lrcArtist, island.lrcAlbum, island.lrcDur]
+                            stdout: StdioCollector {
+                                onStreamFinished: {
+                                    if (island.lyricsReqKey !== island.trackKey) {
+                                        island.lyricsState = "idle";
+                                        Qt.callLater(island.fetchLyrics);
+                                        return;
+                                    }
+                                    island.applyLyrics(text);
+                                }
+                            }
                         }
 
                         Connections {
@@ -6052,45 +6149,40 @@ Scope {
                             }
                         }
 
-                        // Screen recording: red dot + timer + label on the left, stop button on the right
+                        // Screen recording: elongated pill with red dot + timer on the left, stop button on the right
                         Item {
                             visible: island.mode === "record" && !island.expanded
                             anchors.fill: parent
                             Rectangle {
-                                x: 16; y: 11
+                                x: 18
+                                anchors.verticalCenter: parent.verticalCenter
                                 width: 7; height: 7; radius: 3.5
                                 color: "#FF453A"
                             }
                             Text {
-                                x: 27; y: 6
+                                x: 31
+                                anchors.verticalCenter: parent.verticalCenter
                                 text: island.recText()
                                 color: "#FF453A"
                                 font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
-                                font.pixelSize: 12; font.weight: Font.DemiBold
-                            }
-                            Text {
-                                x: 16; y: 23
-                                text: "Screen Recording"
-                                color: "white"
-                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
-                                font.pixelSize: 11; font.weight: Font.DemiBold
+                                font.pixelSize: 14; font.weight: Font.DemiBold
                             }
                             Item {
                                 id: islStopBtn
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 32; height: 32
+                                width: 26; height: 26
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: width / 2
                                     color: "transparent"
-                                    border.width: 1.8
+                                    border.width: 1.6
                                     border.color: Qt.rgba(1, 1, 1, 0.9)
                                 }
                                 Rectangle {
                                     anchors.centerIn: parent
-                                    width: 12; height: 12; radius: 3
+                                    width: 9; height: 9; radius: 2
                                     color: "#FF453A"
                                     scale: islStopMa.pressed ? 0.82 : 1
                                     Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
@@ -6209,6 +6301,7 @@ Scope {
                                 width: 58; height: 58
                                 radius: 14
                                 color: Qt.rgba(1, 1, 1, 0.10)
+                                visible: !island.lyricsOn
                                 Glyph {
                                     visible: islCardImg.status !== Image.Ready
                                     anchors.centerIn: parent
@@ -6244,6 +6337,7 @@ Scope {
                                 y: 17
                                 width: islandCard.width - x - 54
                                 spacing: 2
+                                visible: !island.lyricsOn
                                 Text {
                                     width: parent.width
                                     elide: Text.ElideRight
@@ -6262,10 +6356,11 @@ Scope {
                                 }
                             }
 
-                            // small oscillating bars at the top right
+                            // small oscillating bars at the top right (left of the lyrics button)
                             Row {
+                                visible: !island.lyricsOn
                                 anchors.right: parent.right
-                                anchors.rightMargin: 18
+                                anchors.rightMargin: 54
                                 y: 22
                                 height: 16
                                 spacing: 3
@@ -6292,6 +6387,7 @@ Scope {
                             Text {
                                 id: islElapsed
                                 x: 18; y: 88
+                                visible: !island.lyricsOn
                                 text: islandCard.hasLen ? island.fmt(island.pl.position) : "-:--"
                                 color: Qt.rgba(1, 1, 1, 0.55)
                                 font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
@@ -6300,6 +6396,7 @@ Scope {
                             Text {
                                 id: islRemain
                                 anchors.right: parent.right; anchors.rightMargin: 18; y: 88
+                                visible: !island.lyricsOn
                                 text: islandCard.hasLen ? "-" + island.fmt(Math.max(0, island.pl.length - island.pl.position)) : "--:--"
                                 color: Qt.rgba(1, 1, 1, 0.55)
                                 font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
@@ -6312,6 +6409,7 @@ Scope {
                                 y: 94
                                 height: 5; radius: 2.5
                                 color: Qt.rgba(1, 1, 1, 0.22)
+                                visible: !island.lyricsOn
                                 Rectangle {
                                     width: parent.width * islandCard.frac; height: parent.height; radius: parent.radius
                                     color: "white"
@@ -6324,10 +6422,99 @@ Scope {
                                 }
                             }
 
+                            // lyrics button (top right corner) + lyrics view
+                            Item {
+                                id: islLyricsBtn
+                                z: 5
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                y: 10
+                                width: 30; height: 30
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 15
+                                    color: Qt.rgba(1, 1, 1, island.lyricsOn ? 0.16 : 0.0)
+                                }
+                                PlayerGlyph {
+                                    anchors.centerIn: parent
+                                    width: 20; height: 18
+                                    kind: "lyrics"
+                                    col: island.lyricsOn ? "white" : Qt.rgba(1, 1, 1, 0.75)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        island.lyricsOn = !island.lyricsOn;
+                                        if (island.lyricsOn && island.lyricsState === "idle" && island.lyrics.length === 0) islandLrcSoon.restart();
+                                    }
+                                }
+                            }
+                            Item {
+                                id: islLyr
+                                visible: island.lyricsOn
+                                x: 16; y: 14
+                                width: parent.width - 32 - 36
+                                height: parent.height - 14 - 54
+                                ListView {
+                                    id: islLyrList
+                                    anchors.fill: parent
+                                    clip: true
+                                    interactive: !island.lyricsSynced
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: island.lyrics
+                                    currentIndex: Math.max(0, island.lyricIdx)
+                                    highlightRangeMode: island.lyricsSynced ? ListView.StrictlyEnforceRange : ListView.NoHighlightRange
+                                    preferredHighlightBegin: height * 0.40
+                                    preferredHighlightEnd: height * 0.40
+                                    highlightMoveDuration: 450
+                                    highlightMoveVelocity: -1
+                                    delegate: Item {
+                                        id: islLn
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool cur: island.lyricsSynced && index === island.lyricIdx
+                                        width: ListView.view.width
+                                        height: islLnTxt.implicitHeight + 8
+                                        Text {
+                                            id: islLnTxt
+                                            width: parent.width
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: islLn.modelData.text !== "" ? islLn.modelData.text : "\u266A"
+                                            wrapMode: Text.Wrap
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 2
+                                            color: "white"
+                                            font.family: root.fontForWeight(islLn.cur ? Font.Bold : Font.Medium, root.fontFamily)
+                                            font.pixelSize: islLn.cur ? 15 : 13
+                                            font.weight: islLn.cur ? Font.Bold : Font.Medium
+                                            opacity: !island.lyricsSynced ? 0.9 : (islLn.cur ? 1 : Math.max(0.25, 0.55 - Math.abs(islLn.index - Math.max(0, island.lyricIdx)) * 0.12))
+                                            Behavior on opacity { NumberAnimation { duration: 280 } }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: island.lyricsSynced && !!island.pl && island.pl.canSeek
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: if (island.pl && island.pl.canSeek) island.pl.position = islLn.modelData.t
+                                        }
+                                    }
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    visible: island.lyrics.length === 0
+                                    text: island.lyricsState === "none" ? I18n.tr("No lyrics found") : I18n.tr("Searching for lyrics\u2026")
+                                    color: Qt.rgba(1, 1, 1, 0.6)
+                                    font.family: root.fontForWeight(Font.Medium, root.fontFamily)
+                                    font.pixelSize: 13
+                                }
+                            }
+
                             // previous / play-pause / next
                             Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: 120
+                                y: parent.height - 56
                                 spacing: 34
                                 Repeater {
                                     model: ["prev", "play", "next"]
