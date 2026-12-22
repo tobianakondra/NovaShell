@@ -5040,7 +5040,7 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: ((ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi")) && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            mask: Region { item: maskItem; Region { item: toastMask } }
+            mask: Region { item: maskItem; Region { item: island } Region { item: toastMask } }
 
             Item {
                 id: ui
@@ -5890,7 +5890,7 @@ Scope {
                         id: island
                         visible: root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: 5
                         height: 28
                         transformOrigin: Item.Center
                         scale: root.barWidgetScale
@@ -5906,7 +5906,7 @@ Scope {
                         readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "idle" ? 46 : (mode === "volume" ? 112 : (mode === "bt" ? 176 : 208))
+                        width: mode === "idle" ? 46 : (mode === "volume" ? 112 : (mode === "bt" ? 176 : 156))
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
@@ -6026,7 +6026,7 @@ Scope {
                                 }
                             }
                             Column {
-                                width: 92
+                                width: 100
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 0
                                 Text {
@@ -6044,31 +6044,6 @@ Scope {
                                     color: Qt.rgba(1, 1, 1, 0.62)
                                     font.family: root.fontForWeight(Font.Normal, root.fontFamily)
                                     font.pixelSize: 10
-                                }
-                            }
-                            Repeater {
-                                model: ["prev", "play", "next"]
-                                delegate: Item {
-                                    id: ibtn
-                                    required property string modelData
-                                    width: 20; height: 22
-                                    Glyph {
-                                        anchors.centerIn: parent
-                                        width: 15; height: 15
-                                        kind: ibtn.modelData === "play" ? (island.pl && island.pl.isPlaying ? "pause" : "play") : ibtn.modelData
-                                        color: "white"
-                                        opacity: ima.pressed ? 0.6 : 1
-                                    }
-                                    MouseArea {
-                                        id: ima
-                                        anchors.fill: parent
-                                        enabled: island.pl !== null && island.pl !== undefined
-                                        onClicked: {
-                                            if (ibtn.modelData === "prev") island.pl.previous();
-                                            else if (ibtn.modelData === "next") island.pl.next();
-                                            else island.pl.togglePlaying();
-                                        }
-                                    }
                                 }
                             }
                         }
