@@ -1153,6 +1153,18 @@ Scope {
                 ctx.lineWidth = 1.7;
                 ctx.beginPath(); ctx.moveTo(3.2, 3.2); ctx.lineTo(14.8, 14.8); ctx.stroke();
                 ctx.lineWidth = 1.5;
+            } else if (k === "airpods") {
+                // two earbuds, each with a pod and a stem
+                for (var a2 = 0; a2 < 2; a2++) {
+                    var acx = a2 === 0 ? 5.2 : 12.8;
+                    circ(acx, 5.5, 2.9); ctx.fill();
+                    rrect(acx - 1.0, 7.5, 2.0, 7.0, 1.0); ctx.fill();
+                }
+            } else if (k === "ring") {
+                // open circle (connection indicator)
+                ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.arc(9, 9, 5.9, -0.85, 4.0, false); ctx.stroke();
+                ctx.lineWidth = 1.5;
             } else if (k === "close") {
                 line(5, 5, 13, 13); line(13, 5, 5, 13);
             } else if (k === "gear") {
@@ -5922,6 +5934,7 @@ Scope {
                         property bool dndPrimed: false
                         property bool prevDnd: false
                         property bool btShow: false
+                        property bool btPods: false
                         property bool btPrimed: false
                         property int prevBt: 0
                         // ignore the initial load of the setting: pulse only when the user turns Do Not Disturb on
@@ -5930,7 +5943,7 @@ Scope {
                         property string btIcon: "bluetooth"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: expanded ? 320 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? 104 : 148)))
+                        width: expanded ? 320 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148)))
                         height: expanded ? 176 : Math.max(18, parent.height - 2)
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
@@ -5966,6 +5979,7 @@ Scope {
                                     }
                                     island.btLabel = nm || root.btConnectedName || I18n.tr("Device connected");
                                     island.btIcon = g === "headphones" ? "headphones" : "bluetooth";
+                                    island.btPods = nm.toLowerCase().indexOf("airpod") >= 0;
                                     island.btShow = true;
                                     islandBtTimer.restart();
                                 }
@@ -6029,9 +6043,32 @@ Scope {
                             }
                         }
 
-                        // Bluetooth: device connected (icon only)
+                        // AirPods connected: small earbuds on the left, green ring on the right
+                        Item {
+                            visible: island.mode === "bt" && island.btPods && !island.expanded
+                            anchors.fill: parent
+                            opacity: visible ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Glyph {
+                                x: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 24; height: 24
+                                kind: "airpods"
+                                color: "white"
+                            }
+                            Glyph {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 20
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18; height: 18
+                                kind: "ring"
+                                color: "#30D158"
+                            }
+                        }
+
+                        // other Bluetooth device connected (icon only)
                         Row {
-                            visible: island.mode === "bt" && !island.expanded
+                            visible: island.mode === "bt" && !island.btPods && !island.expanded
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: (barBg.height - 2 - height) / 2
                             Glyph {
