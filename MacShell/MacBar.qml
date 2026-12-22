@@ -2644,9 +2644,10 @@ Scope {
                     if (a.paired !== b.paired) return a.paired ? -1 : 1;
                     return a.name.localeCompare(b.name);
                 });
+                // publish the device list first so listeners of btConnected (the island) see the new icons
+                if (JSON.stringify(devList) !== JSON.stringify(root.btDevices)) root.btDevices = devList;
                 root.btConnected = connCount;
                 root.btConnectedName = connCount === 1 ? firstConnName : (connCount > 1 ? connCount + " Connected" : "");
-                if (JSON.stringify(devList) !== JSON.stringify(root.btDevices)) root.btDevices = devList;
             }
         }
     }
