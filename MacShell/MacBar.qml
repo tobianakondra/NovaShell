@@ -5888,7 +5888,7 @@ Scope {
                     // ── centre: Dynamic Island (music, Bluetooth device, volume) ──
                     Item {
                         id: island
-                        visible: root.barWidgetEnabled("dynamicIsland")
+                        visible: root.barWidgetEnabled("dynamicIsland") && mode !== "idle"
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 4
                         height: Math.max(18, parent.height - 8)
@@ -5906,7 +5906,7 @@ Scope {
                         readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "idle" ? 46 : (mode === "volume" ? 112 : (mode === "bt" ? 176 : 156))
+                        width: mode === "volume" ? 112 : 40
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
@@ -5946,14 +5946,6 @@ Scope {
                             border.color: Qt.rgba(1, 1, 1, 0.10)
                         }
 
-                        // idle: small dot
-                        Rectangle {
-                            visible: island.mode === "idle"
-                            anchors.centerIn: parent
-                            width: 6; height: 6; radius: 3
-                            color: Qt.rgba(1, 1, 1, 0.75)
-                        }
-
                         // volume: speaker + level bar
                         Row {
                             visible: island.mode === "volume"
@@ -5976,31 +5968,21 @@ Scope {
                             }
                         }
 
-                        // Bluetooth: device connected
+                        // Bluetooth: device connected (icon only)
                         Row {
                             visible: island.mode === "bt"
                             anchors.centerIn: parent
-                            spacing: 5
                             Glyph {
                                 width: 16; height: 16
                                 kind: island.btIcon
                                 color: "white"
                             }
-                            Text {
-                                width: Math.min(implicitWidth, 134)
-                                elide: Text.ElideRight
-                                text: island.btLabel
-                                color: "white"
-                                font.family: root.fontForWeight(Font.DemiBold, root.boldFontFamily)
-                                font.pixelSize: 12; font.weight: Font.DemiBold
-                            }
                         }
 
-                        // music: cover, title / artist and the three controls
+                        // music: cover art only
                         Row {
                             visible: island.mode === "music"
                             anchors.centerIn: parent
-                            spacing: 6
                             Item {
                                 width: 22; height: 22
                                 Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
@@ -6023,27 +6005,6 @@ Scope {
                                         maskThresholdMin: 0.5
                                         maskSpreadAtMin: 1.0
                                     }
-                                }
-                            }
-                            Column {
-                                width: 100
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 0
-                                Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: island.pl && island.pl.trackTitle ? island.pl.trackTitle : ""
-                                    color: "white"
-                                    font.family: root.fontForWeight(Font.DemiBold, root.boldFontFamily)
-                                    font.pixelSize: 11; font.weight: Font.DemiBold
-                                }
-                                Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: island.pl && island.pl.trackArtist ? island.pl.trackArtist : ""
-                                    color: Qt.rgba(1, 1, 1, 0.62)
-                                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
-                                    font.pixelSize: 10
                                 }
                             }
                         }
