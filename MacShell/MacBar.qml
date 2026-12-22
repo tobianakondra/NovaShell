@@ -6358,11 +6358,11 @@ Scope {
                                 }
                             }
 
-                            // small oscillating bars at the top right (left of the lyrics button)
+                            // small oscillating bars at the top right, on the same vertical axis as the lyrics button
                             Row {
                                 visible: !island.lyricsOn
                                 anchors.right: parent.right
-                                anchors.rightMargin: 54
+                                anchors.rightMargin: 16.5
                                 y: 22
                                 height: 16
                                 spacing: 3
