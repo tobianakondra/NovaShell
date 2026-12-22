@@ -5979,12 +5979,13 @@ Scope {
                             }
                         }
 
-                        // music: cover art on the left
-                        Row {
+                        // music: cover art on the left, oscillating bars on the right
+                        Item {
                             visible: island.mode === "music"
-                            x: 8
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.fill: parent
                             Item {
+                                x: 8
+                                anchors.verticalCenter: parent.verticalCenter
                                 width: island.height - 6; height: width
                                 Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
                                 Glyph {
@@ -6005,6 +6006,30 @@ Scope {
                                         maskSource: islArtMask
                                         maskThresholdMin: 0.5
                                         maskSpreadAtMin: 1.0
+                                    }
+                                }
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 14
+                                spacing: 2.5
+                                Repeater {
+                                    model: [520, 380, 460, 300]
+                                    delegate: Rectangle {
+                                        required property int modelData
+                                        width: 2.5
+                                        radius: 1.25
+                                        color: "white"
+                                        height: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        SequentialAnimation on height {
+                                            running: island.mode === "music" && island.pl && island.pl.isPlaying
+                                            loops: Animation.Infinite
+                                            NumberAnimation { to: 14; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                            NumberAnimation { to: 4; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                        }
                                     }
                                 }
                             }
