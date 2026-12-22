@@ -5890,8 +5890,8 @@ Scope {
                         id: island
                         visible: root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 5
-                        height: 28
+                        y: 4
+                        height: Math.max(18, parent.height - 8)
                         transformOrigin: Item.Center
                         scale: root.barWidgetScale
 
