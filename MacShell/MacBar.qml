@@ -5945,14 +5945,18 @@ Scope {
                         property string btLabel: ""
                         property string btIcon: "bluetooth"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
-                        readonly property string mode: dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: expanded ? 320 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148)))
-                        height: expanded ? 176 : Math.max(18, parent.height - 2)
+                        readonly property string mode: root.recording ? "record" : (dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle")))
+                        width: expanded ? 320 : (mode === "record" ? 240 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148))))
+                        height: expanded ? 176 : (mode === "record" ? Math.max(46, barBg.height + 16) : Math.max(18, parent.height - 2))
                         Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         function fmt(sec) {
                             var v = Math.max(0, Math.round(sec)), m = Math.floor(v / 60), r = v % 60;
                             return m + ":" + (r < 10 ? "0" : "") + r;
+                        }
+                        function recText() {
+                            var v = Math.max(0, Math.floor(root.recSecs)), m = Math.floor(v / 60), r = v % 60;
+                            return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
                         }
                         Timer {
                             interval: 500; repeat: true
@@ -5972,6 +5976,7 @@ Scope {
                         Timer { id: musicCollapse; interval: 5000; onTriggered: island.musicHold = false }
                         Connections {
                             target: root
+                            function onRecordingChanged() { if (root.recording) island.expanded = false; }
                             function onBtConnectedChanged() {
                                 if (!island.btPrimed) { island.btPrimed = true; island.prevBt = root.btConnected; return; }
                                 if (root.btConnected > island.prevBt && root.btConnected > 0) {
@@ -6015,7 +6020,7 @@ Scope {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            enabled: island.expanded || island.hasMusic
+                            enabled: (island.expanded || island.hasMusic) && island.mode !== "record"
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: {
                                 if (island.expanded) island.expanded = false;
@@ -6044,6 +6049,58 @@ Scope {
                                 color: island.dndSilent ? "#FF5536" : "white"
                                 font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
                                 font.pixelSize: 15; font.weight: Font.DemiBold
+                            }
+                        }
+
+                        // Screen recording: red dot + timer + label on the left, stop button on the right
+                        Item {
+                            visible: island.mode === "record" && !island.expanded
+                            anchors.fill: parent
+                            Rectangle {
+                                x: 16; y: 11
+                                width: 7; height: 7; radius: 3.5
+                                color: "#FF453A"
+                            }
+                            Text {
+                                x: 27; y: 6
+                                text: island.recText()
+                                color: "#FF453A"
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 12; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                x: 16; y: 23
+                                text: "Screen Recording"
+                                color: "white"
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Item {
+                                id: islStopBtn
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 32; height: 32
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: width / 2
+                                    color: "transparent"
+                                    border.width: 1.8
+                                    border.color: Qt.rgba(1, 1, 1, 0.9)
+                                }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 12; height: 12; radius: 3
+                                    color: "#FF453A"
+                                    scale: islStopMa.pressed ? 0.82 : 1
+                                    Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
+                                }
+                                MouseArea {
+                                    id: islStopMa
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleRecording()
+                                }
                             }
                         }
 
