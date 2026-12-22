@@ -1805,7 +1805,13 @@ Scope {
                     }
                     SRow {
                         t: pal; title: I18n.tr("Workspace switcher")
+                        subtitle: I18n.tr("Hidden while the Dynamic Island is on")
                         SSwitch { t: pal; checked: root.bar ? root.bar.barWidgetEnabled("workspaces") : true; onToggled: v => { if (root.bar) root.bar.setBarWidget("workspaces", v); } }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Dynamic Island")
+                        subtitle: I18n.tr("Shows media playback and a connected Bluetooth device in a pill at the center of the Menu Bar")
+                        SSwitch { t: pal; checked: root.bar ? root.bar.barWidgetEnabled("dynamicIsland") : false; onToggled: v => { if (root.bar) root.bar.setBarWidget("dynamicIsland", v); } }
                     }
                     SRow {
                         t: pal; title: I18n.tr("System tray")

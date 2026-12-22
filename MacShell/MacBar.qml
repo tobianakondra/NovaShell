@@ -415,7 +415,7 @@ Scope {
         "notifDnd", "dnd", "nightOn", "keepAwake",
         "kbRepeatRate", "kbRepeatDelay", "mouseSens", "mouseNatural", "tpNatural", "tpTap", "tpDwt", "tpScroll"]
     // Optional bar widgets; tray and Spotlight use their existing showTray/showSearch settings.
-    property var barWidgets: ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
+    property var barWidgets: ["appleMenu", "appMenus", "dynamicIsland", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"]
     function barWidgetEnabled(id) { return barWidgets.indexOf(id) >= 0; }
     function resolvedBarLogoUrl() {
         var p = String(barCustomLogoPath || "").trim();
@@ -1133,6 +1133,37 @@ Scope {
                 line(9, 2.2, 9, 3.9);
                 ctx.lineWidth = 2;
                 ctx.beginPath(); ctx.arc(9, 14.3, 1.7, 0.25, PI - 0.25); ctx.stroke();
+                ctx.lineWidth = 1.5;
+            } else if (k === "belloff") {
+                // slashed bell (Do Not Disturb)
+                ctx.beginPath(); ctx.moveTo(3.4, 12.9);
+                ctx.bezierCurveTo(4.6, 11.8, 5.0, 10.6, 5.0, 8.2);
+                ctx.bezierCurveTo(5.0, 5.6, 6.8, 3.9, 9.0, 3.9);
+                ctx.bezierCurveTo(11.2, 3.9, 13.0, 5.6, 13.0, 8.2);
+                ctx.bezierCurveTo(13.0, 10.6, 13.4, 11.8, 14.6, 12.9);
+                ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+                line(9, 2.2, 9, 3.9);
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(9, 14.3, 1.7, 0.25, PI - 0.25); ctx.stroke();
+                ctx.save();
+                ctx.strokeStyle = "#0B0B0C";
+                ctx.lineWidth = 3.2;
+                ctx.beginPath(); ctx.moveTo(3.2, 3.2); ctx.lineTo(14.8, 14.8); ctx.stroke();
+                ctx.restore();
+                ctx.lineWidth = 1.7;
+                ctx.beginPath(); ctx.moveTo(3.2, 3.2); ctx.lineTo(14.8, 14.8); ctx.stroke();
+                ctx.lineWidth = 1.5;
+            } else if (k === "airpods") {
+                // two earbuds, each with a pod and a stem
+                for (var a2 = 0; a2 < 2; a2++) {
+                    var acx = a2 === 0 ? 5.2 : 12.8;
+                    circ(acx, 5.5, 2.9); ctx.fill();
+                    rrect(acx - 1.0, 7.5, 2.0, 7.0, 1.0); ctx.fill();
+                }
+            } else if (k === "ring") {
+                // open circle (connection indicator)
+                ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.arc(9, 9, 5.9, -0.85, 4.0, false); ctx.stroke();
                 ctx.lineWidth = 1.5;
             } else if (k === "close") {
                 line(5, 5, 13, 13); line(13, 5, 5, 13);
@@ -2562,8 +2593,9 @@ Scope {
     property string btBusy: ""             // mac of device currently connecting/disconnecting
     property string btError: ""
 
-    function btIconFor(name) {
-        var n = (name || "").toLowerCase();
+    function btIconFor(name, icon) {
+        var n = (name || "").toLowerCase(), ic = (icon || "").toLowerCase();
+        if (ic.indexOf("headset") >= 0 || ic.indexOf("headphone") >= 0) return "headphones";
         if (n.indexOf("headphone") >= 0 || n.indexOf("headset") >= 0 || n.indexOf("earbud") >= 0 || n.indexOf("airpod") >= 0 || n.indexOf("buds") >= 0 || n.indexOf("wh-") >= 0 || n.indexOf("wf-") >= 0) return "headphones";
         if (n.indexOf("mouse") >= 0 || n.indexOf("trackpad") >= 0 || n.indexOf("magic mouse") >= 0) return "mouse";
         if (n.indexOf("keyboard") >= 0 || n.indexOf("keychron") >= 0) return "keyboard";
@@ -2584,10 +2616,11 @@ Scope {
             + "timeout 4 bluetoothctl devices 2>/dev/null </dev/null | while read -r _ mac name; do "
             + "[ -n \"$mac\" ] || continue; "
             + "i=$(timeout 3 bluetoothctl info \"$mac\" 2>/dev/null </dev/null); "
-            + "pr=$(printf '%s\\n' \"$i\" | grep -Ec 'Paired: yes|Bonded: yes'); "
-            + "c=$(printf '%s\\n' \"$i\" | grep -c 'Connected: yes'); "
+            + "pr=$(printf '%s\\n' \"$i\" | grep -Eq 'Paired: yes|Bonded: yes' && echo 1 || echo 0); "
+            + "c=$(printf '%s\\n' \"$i\" | grep -q 'Connected: yes' && echo 1 || echo 0); "
             + "b=$(printf '%s\\n' \"$i\" | sed -n 's/.*Battery Percentage: 0x[0-9a-fA-F]* (\\([0-9]*\\)).*/\\1/p' | head -n1); "
-            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$name\"; "
+            + "ic=$(printf '%s\\n' \"$i\" | sed -n 's/^[[:space:]]*Icon: //p' | head -n1); "
+            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$ic\" \"$name\"; "
             + "done"
         ]
         stdout: StdioCollector {
@@ -2599,11 +2632,11 @@ Scope {
                     if (l.indexOf("P:") === 0) { on = l.toLowerCase().indexOf("yes") >= 0; continue; }
                     if (l.indexOf("D:") !== 0) continue;
                     var f = l.substring(2).split("\t");
-                    if (f.length < 5 || !f[0]) continue;
-                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[4] || "").trim() || mac;
+                    if (f.length < 6 || !f[0]) continue;
+                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[5] || "").trim() || mac;
                     // BlueZ names an unnamed device after its address with dashes: show those last
                     if (isConn) { connCount++; if (!firstConnName) firstConnName = name; }
-                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name) });
+                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name, f[4]) });
                 }
                 root.btOn = on;
                 devList.sort(function (a, b) {
@@ -2611,9 +2644,10 @@ Scope {
                     if (a.paired !== b.paired) return a.paired ? -1 : 1;
                     return a.name.localeCompare(b.name);
                 });
+                // publish the device list first so listeners of btConnected (the island) see the new icons
+                if (JSON.stringify(devList) !== JSON.stringify(root.btDevices)) root.btDevices = devList;
                 root.btConnected = connCount;
                 root.btConnectedName = connCount === 1 ? firstConnName : (connCount > 1 ? connCount + " Connected" : "");
-                if (JSON.stringify(devList) !== JSON.stringify(root.btDevices)) root.btDevices = devList;
             }
         }
     }
@@ -4193,7 +4227,7 @@ Scope {
         showTray = true; showSearch = true;
         spotlightEnabled = true; ccEnabled = true; notificationsEnabled = true; clockAppEnabled = true; ccStyle = "tiles";
         barLogoMode = "arch"; barCustomLogoPath = "";
-        barWidgets = ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
+        barWidgets = ["appleMenu", "appMenus", "dynamicIsland", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
         ccControls = ccDefault.slice(); ccPos = []; ccSizes = [];
         uiScaleAuto = true; uiScaleManual = 1.0;
     }
@@ -5040,7 +5074,7 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: ((ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi")) && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            mask: Region { item: maskItem; Region { item: toastMask } }
+            mask: Region { item: maskItem; Region { item: island } Region { item: toastMask } }
 
             Item {
                 id: ui
@@ -5748,7 +5782,7 @@ Scope {
                     width: ui.width
                     height: root.barH
                     color: "transparent"      // Tahoe: the bar is fully clear, no fill and no border on any side
-                    MouseArea { anchors.fill: parent; onClicked: ui.pop = "" }
+                    MouseArea { anchors.fill: parent; onClicked: { ui.pop = ""; island.expanded = false } }
 
                     // ── left: Apple menu + app menus ──
                     Row {
@@ -5836,7 +5870,7 @@ Scope {
                     // ── centre: workspaces (minimal, text only) ──
                     Row {
                         id: wsRow
-                        visible: root.barWidgetEnabled("workspaces")
+                        visible: root.barWidgetEnabled("workspaces") && !root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         height: 28
@@ -5882,6 +5916,677 @@ Scope {
                         WheelHandler {
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: event => root.hlWorkspace(event.angleDelta.y > 0 ? "e-1" : "e+1")
+                        }
+                    }
+
+                    // ── centre: Dynamic Island (music, Bluetooth device) ──
+                    Item {
+                        id: island
+                        visible: root.barWidgetEnabled("dynamicIsland")
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 1
+                        transformOrigin: Item.Center
+                        scale: root.barWidgetScale
+
+                        readonly property var pl: root.player
+                        readonly property bool hasMusic: pl !== null && pl !== undefined && pl.trackTitle !== undefined && pl.trackTitle !== ""
+                        property bool musicHold: false
+                        property bool expanded: false
+                        // lyrics (fetched like the Player widget: LRCLIB synced first, Genius plain-text fallback)
+                        property bool lyricsOn: false
+                        property var lyrics: []
+                        property bool lyricsSynced: false
+                        property string lyricsState: "idle"
+                        property string lyricsReqKey: ""
+                        property string lrcTitle: ""
+                        property string lrcArtist: ""
+                        property string lrcAlbum: ""
+                        property string lrcDur: ""
+                        readonly property string trackKey: pl ? (pl.trackTitle + "|" + pl.trackArtist + "|" + pl.trackAlbum + "|" + Math.round(pl.lengthSupported ? pl.length : 0)) : ""
+                        readonly property int lyricIdx: {
+                            var L = lyrics;
+                            if (!lyricsSynced || !L || L.length === 0) return -1;
+                            var p = (pl ? pl.position : 0) + 0.3, lo = 0, hi = L.length - 1, r = -1;
+                            while (lo <= hi) {
+                                var mid = (lo + hi) >> 1;
+                                if (L[mid].t <= p) { r = mid; lo = mid + 1; } else hi = mid - 1;
+                            }
+                            return r;
+                        }
+                        onExpandedChanged: if (!expanded) lyricsOn = false
+                        property bool dndShow: false
+                        property bool dndSilent: true
+                        property bool dndPrimed: false
+                        property bool prevDnd: false
+                        property bool btShow: false
+                        property bool btPods: false
+                        property bool btPrimed: false
+                        property int prevBt: 0
+                        // ignore the initial load of the setting: pulse only when the user turns Do Not Disturb on
+                        Timer { interval: 1500; running: true; onTriggered: { island.prevDnd = root.notifDnd; island.dndPrimed = true; } }
+                        property string btLabel: ""
+                        property string btIcon: "bluetooth"
+                        readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
+                        readonly property string mode: root.recording ? "record" : (dndShow ? "dnd" : (btShow ? "bt" : (showMusic ? "music" : "idle")))
+                        width: expanded ? 320 : (mode === "record" ? 168 : (mode === "dnd" ? 168 : (mode === "idle" ? 104 : (mode === "bt" ? (btPods ? 150 : 104) : 148))))
+                        height: expanded ? (lyricsOn ? 260 : 176) : Math.max(18, parent.height - 2)
+                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        function fmt(sec) {
+                            var v = Math.max(0, Math.round(sec)), m = Math.floor(v / 60), r = v % 60;
+                            return m + ":" + (r < 10 ? "0" : "") + r;
+                        }
+                        function recText() {
+                            var v = Math.max(0, Math.floor(root.recSecs)), m = Math.floor(v / 60), r = v % 60;
+                            return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
+                        }
+                        Timer {
+                            interval: island.lyricsOn ? 250 : 500; repeat: true
+                            running: island.expanded && !!island.pl && island.pl.isPlaying
+                            onTriggered: { try { island.pl.positionChanged(); } catch (e) { } }
+                        }
+
+                        // ── lyrics fetching (same sources as MacWidgets) ──
+                        onTrackKeyChanged: {
+                            lyrics = []; lyricsSynced = false; lyricsState = "idle"; lyricsReqKey = "";
+                            if (lyricsOn) islandLrcSoon.restart();
+                        }
+                        function fetchLyrics() {
+                            if (!pl || pl.trackTitle === undefined || pl.trackTitle === "") return;
+                            if (islandLrcProc.running) return;
+                            lyricsReqKey = trackKey;
+                            lrcTitle = pl.trackTitle || ""; lrcArtist = pl.trackArtist || ""; lrcAlbum = pl.trackAlbum || "";
+                            lrcDur = String(Math.round(pl.lengthSupported ? pl.length : 0));
+                            lyricsState = "loading";
+                            islandLrcProc.running = true;
+                        }
+                        function parseLrc(txt) {
+                            var out = [], lines = String(txt).split(/\r?\n/);
+                            for (var i = 0; i < lines.length; i++) {
+                                var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+                                while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+                                if (times.length === 0) continue;
+                                var text = line.replace(/\[[^\]]*\]/g, "").trim();
+                                for (var j = 0; j < times.length; j++) out.push({ t: times[j], text: text });
+                            }
+                            out.sort(function (a, b) { return a.t - b.t; });
+                            return out;
+                        }
+                        function applyLyrics(raw) {
+                            var o = null;
+                            try { o = JSON.parse(raw); } catch (err) { }
+                            if (Array.isArray(o)) {
+                                var pick = null;
+                                for (var i = 0; i < o.length; i++) {
+                                    if (o[i].syncedLyrics) { pick = o[i]; break; }
+                                    if (!pick && o[i].plainLyrics) pick = o[i];
+                                }
+                                o = pick;
+                            }
+                            if (!o || o.instrumental) { lyrics = []; lyricsSynced = false; lyricsState = "none"; return; }
+                            if (o.syncedLyrics) {
+                                var l = parseLrc(o.syncedLyrics);
+                                if (l.length > 0) { lyrics = l; lyricsSynced = true; lyricsState = "ok"; return; }
+                            }
+                            if (o.plainLyrics) {
+                                var ps = String(o.plainLyrics).split(/\r?\n/), lines = [];
+                                for (var k = 0; k < ps.length; k++) if (ps[k].trim() !== "") lines.push({ t: -1, text: ps[k].trim() });
+                                if (lines.length > 0) { lyrics = lines; lyricsSynced = false; lyricsState = "ok"; return; }
+                            }
+                            lyrics = []; lyricsSynced = false; lyricsState = "none";
+                        }
+                        Timer { id: islandLrcSoon; interval: 500; onTriggered: island.fetchLyrics() }
+                        Process {
+                            id: islandLrcProc
+                            command: ["sh", "-c",
+                                "UA='macshell-widgets (quickshell)'; "
+                                + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
+                                + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
+                                + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
+                                + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
+                                + "g=$(python3 \"$HOME/.config/quickshell/MacShell/genius-lyrics.py\" \"$2\" \"$1\" \"$HOME/.cache/macshell/lyrics\" 2>/dev/null || true); "
+                                + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
+                                + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
+                                + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
+                                "sh", island.lrcTitle, island.lrcArtist, island.lrcAlbum, island.lrcDur]
+                            stdout: StdioCollector {
+                                onStreamFinished: {
+                                    if (island.lyricsReqKey !== island.trackKey) {
+                                        island.lyricsState = "idle";
+                                        Qt.callLater(island.fetchLyrics);
+                                        return;
+                                    }
+                                    island.applyLyrics(text);
+                                }
+                            }
+                        }
+
+                        Connections {
+                            target: island.pl
+                            function onIsPlayingChanged() {
+                                if (!island.pl) return;
+                                if (island.pl.isPlaying) { island.musicHold = true; musicCollapse.stop(); }
+                                else if (island.hasMusic) musicCollapse.restart();
+                                else island.expanded = false;
+                            }
+                        }
+                        Timer { id: musicCollapse; interval: 5000; onTriggered: island.musicHold = false }
+                        Connections {
+                            target: root
+                            function onRecordingChanged() { if (root.recording) island.expanded = false; }
+                            function onBtConnectedChanged() {
+                                if (!island.btPrimed) { island.btPrimed = true; island.prevBt = root.btConnected; return; }
+                                if (root.btConnected > island.prevBt && root.btConnected > 0) {
+                                    var nm = "", g = "bluetooth";
+                                    for (var i = 0; i < root.btDevices.length; i++) {
+                                        var d = root.btDevices[i];
+                                        if (d.connected) { nm = d.name; g = d.icon || root.btIconFor(d.name); break; }
+                                    }
+                                    island.btLabel = nm || root.btConnectedName || I18n.tr("Device connected");
+                                    island.btIcon = g === "headphones" ? "headphones" : "bluetooth";
+                                    // earbuds / headsets (including AirPods under any name) get the small AirPods animation
+                                    island.btPods = g === "headphones" || nm.toLowerCase().indexOf("airpod") >= 0;
+                                    island.btShow = true;
+                                    islandBtTimer.restart();
+                                }
+                                island.prevBt = root.btConnected;
+                            }
+                        }
+                        Timer { id: islandBtTimer; interval: 4000; onTriggered: island.btShow = false }
+                        Connections {
+                            target: root
+                            function onNotifDndChanged() {
+                                if (!island.dndPrimed) return;
+                                if (root.notifDnd !== island.prevDnd) {
+                                    island.expanded = false;
+                                    island.dndSilent = root.notifDnd;
+                                    island.dndShow = true;
+                                    islandDndTimer.restart();
+                                }
+                                island.prevDnd = root.notifDnd;
+                            }
+                        }
+                        Timer { id: islandDndTimer; interval: 3000; onTriggered: island.dndShow = false }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Math.min(height / 2, 28)
+                            color: Qt.rgba(0.04, 0.04, 0.05, 0.94)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.10)
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: (island.expanded || island.hasMusic) && island.mode !== "record"
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (island.expanded) island.expanded = false;
+                                else if (island.hasMusic) island.expanded = true;
+                            }
+                        }
+
+                        // Do Not Disturb pulse: red slashed bell + "Silent" when on, white bell + "Ring" when off
+                        Item {
+                            visible: island.mode === "dnd" && !island.expanded
+                            anchors.fill: parent
+                            opacity: visible ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Glyph {
+                                x: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 20; height: 20
+                                kind: island.dndSilent ? "belloff" : "bell"
+                                color: island.dndSilent ? "#FF5536" : "white"
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: island.dndSilent ? "Silent" : "Ring"
+                                color: island.dndSilent ? "#FF5536" : "white"
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 15; font.weight: Font.DemiBold
+                            }
+                        }
+
+                        // Screen recording: elongated pill with red dot + timer on the left, stop button on the right
+                        Item {
+                            visible: island.mode === "record" && !island.expanded
+                            anchors.fill: parent
+                            Rectangle {
+                                x: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 7; height: 7; radius: 3.5
+                                color: "#FF453A"
+                            }
+                            Text {
+                                x: 31
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: island.recText()
+                                color: "#FF453A"
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 14; font.weight: Font.DemiBold
+                            }
+                            Item {
+                                id: islStopBtn
+                                anchors.right: parent.right
+                                anchors.rightMargin: 9
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(26, Math.max(14, parent.height - 8)); height: width
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: width / 2
+                                    color: "transparent"
+                                    border.width: 1.6
+                                    border.color: Qt.rgba(1, 1, 1, 0.9)
+                                }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: Math.max(6, Math.round(islStopBtn.width * 0.34)); height: width; radius: 2
+                                    color: "#FF453A"
+                                    scale: islStopMa.pressed ? 0.82 : 1
+                                    Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
+                                }
+                                MouseArea {
+                                    id: islStopMa
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleRecording()
+                                }
+                            }
+                        }
+
+                        // AirPods connected: small earbuds on the left, green ring on the right
+                        Item {
+                            visible: island.mode === "bt" && island.btPods && !island.expanded
+                            anchors.fill: parent
+                            opacity: visible ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Glyph {
+                                x: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 24; height: 24
+                                kind: "airpods"
+                                color: "white"
+                            }
+                            Glyph {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 20
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18; height: 18
+                                kind: "ring"
+                                color: "#30D158"
+                            }
+                        }
+
+                        // other Bluetooth device connected (icon only)
+                        Row {
+                            visible: island.mode === "bt" && !island.btPods && !island.expanded
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: (barBg.height - 2 - height) / 2
+                            Glyph {
+                                width: 16; height: 16
+                                kind: island.btIcon
+                                color: "white"
+                            }
+                        }
+
+                        // music: cover art on the left, oscillating bars on the right
+                        Item {
+                            visible: island.mode === "music" && !island.expanded
+                            x: 0; y: 0
+                            width: parent.width
+                            height: Math.max(18, barBg.height - 2)
+                            Item {
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: island.height - 6; height: width
+                                Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
+                                Glyph {
+                                    visible: islArt.status !== Image.Ready
+                                    anchors.centerIn: parent
+                                    width: 14; height: 14; kind: "note"; color: "white"
+                                }
+                                Image {
+                                    id: islArt
+                                    anchors.fill: parent
+                                    source: island.pl && island.pl.trackArtUrl ? island.pl.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: islArtMask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 1.0
+                                    }
+                                }
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 14
+                                spacing: 2.5
+                                Repeater {
+                                    model: [520, 380, 460, 300]
+                                    delegate: Rectangle {
+                                        required property int modelData
+                                        width: 2.5
+                                        radius: 1.25
+                                        color: "white"
+                                        height: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        SequentialAnimation on height {
+                                            running: island.mode === "music" && island.pl && island.pl.isPlaying
+                                            loops: Animation.Infinite
+                                            NumberAnimation { to: 14; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                            NumberAnimation { to: 4; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // expanded player content (the pill itself grows into a card)
+                        Item {
+                            id: islandCard
+                            visible: island.expanded
+                            readonly property bool loopOn: !!island.pl && island.pl.loopSupported && island.pl.loopState !== MprisLoopState.None
+                            readonly property bool loopTrack: !!island.pl && island.pl.loopSupported && island.pl.loopState === MprisLoopState.Track
+                            anchors.fill: parent
+
+                            // cover art
+                            Rectangle {
+                                id: islCardArt
+                                x: 14; y: 14
+                                width: 58; height: 58
+                                radius: 14
+                                color: Qt.rgba(1, 1, 1, 0.10)
+                                visible: !island.lyricsOn
+                                Glyph {
+                                    visible: islCardImg.status !== Image.Ready
+                                    anchors.centerIn: parent
+                                    width: 22; height: 22; kind: "note"; color: "white"
+                                }
+                                Item {
+                                    id: islCardArtMask
+                                    anchors.fill: parent
+                                    visible: false
+                                    layer.enabled: true
+                                    Rectangle { anchors.fill: parent; radius: islCardArt.radius; color: "black" }
+                                }
+                                Image {
+                                    id: islCardImg
+                                    anchors.fill: parent
+                                    source: island.pl && island.pl.trackArtUrl ? island.pl.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: islCardArtMask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 1.0
+                                    }
+                                }
+                            }
+
+                            // title + artist
+                            Column {
+                                x: islCardArt.x + islCardArt.width + 12
+                                y: 17
+                                width: islandCard.width - x - 54
+                                spacing: 2
+                                visible: !island.lyricsOn
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackTitle ? island.pl.trackTitle : ""
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                    font.pixelSize: 14; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackArtist ? island.pl.trackArtist : ""
+                                    color: Qt.rgba(1, 1, 1, 0.65)
+                                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            // small oscillating bars at the top right, on the same vertical axis as the lyrics button
+                            Row {
+                                visible: !island.lyricsOn
+                                anchors.right: parent.right
+                                anchors.rightMargin: 16.5
+                                y: 22
+                                height: 16
+                                spacing: 3
+                                Repeater {
+                                    model: [520, 380, 460, 300]
+                                    delegate: Rectangle {
+                                        required property int modelData
+                                        width: 3; radius: 1.5; color: "white"
+                                        height: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        SequentialAnimation on height {
+                                            running: island.expanded && island.pl && island.pl.isPlaying
+                                            loops: Animation.Infinite
+                                            NumberAnimation { to: 16; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                            NumberAnimation { to: 4; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // elapsed time, progress, remaining time
+                            readonly property bool hasLen: !!island.pl && island.pl.lengthSupported && island.pl.positionSupported && island.pl.length > 0
+                            readonly property real frac: hasLen ? Math.max(0, Math.min(1, island.pl.position / island.pl.length)) : 0
+                            Text {
+                                id: islElapsed
+                                x: 18; y: 88
+                                visible: !island.lyricsOn
+                                text: islandCard.hasLen ? island.fmt(island.pl.position) : "-:--"
+                                color: Qt.rgba(1, 1, 1, 0.55)
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                id: islRemain
+                                anchors.right: parent.right; anchors.rightMargin: 18; y: 88
+                                visible: !island.lyricsOn
+                                text: islandCard.hasLen ? "-" + island.fmt(Math.max(0, island.pl.length - island.pl.position)) : "--:--"
+                                color: Qt.rgba(1, 1, 1, 0.55)
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Rectangle {
+                                id: islCardTrack
+                                anchors.left: islElapsed.right; anchors.leftMargin: 10
+                                anchors.right: islRemain.left; anchors.rightMargin: 10
+                                y: 94
+                                height: 5; radius: 2.5
+                                color: Qt.rgba(1, 1, 1, 0.22)
+                                visible: !island.lyricsOn
+                                Rectangle {
+                                    width: parent.width * islandCard.frac; height: parent.height; radius: parent.radius
+                                    color: "white"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: islandCard.hasLen && !!island.pl && island.pl.canSeek
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: mouse => { island.pl.position = Math.max(0, Math.min(1, mouse.x / width)) * island.pl.length; }
+                                }
+                            }
+
+                            // loop button (bottom left corner)
+                            Item {
+                                id: islLoopBtn
+                                z: 5
+                                x: 12
+                                y: parent.height - 53
+                                width: 30; height: 30
+                                opacity: (island.pl && island.pl.loopSupported) ? 1 : 0.35
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 15
+                                    color: Qt.rgba(1, 1, 1, islandCard.loopOn ? 0.16 : 0.0)
+                                }
+                                PlayerGlyph {
+                                    anchors.centerIn: parent
+                                    width: 20; height: 19
+                                    kind: "repeat"
+                                    col: islandCard.loopOn ? "white" : Qt.rgba(1, 1, 1, 0.75)
+                                }
+                                Text {
+                                    visible: islandCard.loopTrack
+                                    anchors.centerIn: parent
+                                    text: "1"
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.Bold, root.fontFamily)
+                                    font.pixelSize: 9; font.weight: Font.Bold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !!island.pl && island.pl.loopSupported
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: {
+                                        // off -> repeat all -> repeat song -> off (same order as the Player widget)
+                                        var ls = island.pl.loopState;
+                                        island.pl.loopState = ls === MprisLoopState.None ? MprisLoopState.Playlist
+                                            : (ls === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None);
+                                    }
+                                }
+                            }
+                            // lyrics button (bottom right corner) + lyrics view
+                            Item {
+                                id: islLyricsBtn
+                                z: 5
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                y: parent.height - 53
+                                width: 30; height: 30
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 15
+                                    color: Qt.rgba(1, 1, 1, island.lyricsOn ? 0.16 : 0.0)
+                                }
+                                PlayerGlyph {
+                                    anchors.centerIn: parent
+                                    width: 20; height: 18
+                                    kind: "lyrics"
+                                    col: island.lyricsOn ? "white" : Qt.rgba(1, 1, 1, 0.75)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        island.lyricsOn = !island.lyricsOn;
+                                        if (island.lyricsOn && island.lyricsState === "idle" && island.lyrics.length === 0) islandLrcSoon.restart();
+                                    }
+                                }
+                            }
+                            Item {
+                                id: islLyr
+                                visible: island.lyricsOn
+                                x: 16; y: 14
+                                width: parent.width - 32
+                                height: parent.height - 14 - 68
+                                ListView {
+                                    id: islLyrList
+                                    anchors.fill: parent
+                                    clip: true
+                                    interactive: !island.lyricsSynced
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: island.lyrics
+                                    currentIndex: Math.max(0, island.lyricIdx)
+                                    highlightRangeMode: island.lyricsSynced ? ListView.StrictlyEnforceRange : ListView.NoHighlightRange
+                                    preferredHighlightBegin: height * 0.40
+                                    preferredHighlightEnd: height * 0.40
+                                    highlightMoveDuration: 450
+                                    highlightMoveVelocity: -1
+                                    delegate: Item {
+                                        id: islLn
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool cur: island.lyricsSynced && index === island.lyricIdx
+                                        width: ListView.view.width
+                                        height: islLnTxt.implicitHeight + 8
+                                        Text {
+                                            id: islLnTxt
+                                            width: parent.width
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: islLn.modelData.text !== "" ? islLn.modelData.text : "\u266A"
+                                            wrapMode: Text.Wrap
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 2
+                                            color: "white"
+                                            font.family: root.fontForWeight(islLn.cur ? Font.Bold : Font.Medium, root.fontFamily)
+                                            font.pixelSize: islLn.cur ? 15 : 13
+                                            font.weight: islLn.cur ? Font.Bold : Font.Medium
+                                            opacity: !island.lyricsSynced ? 0.9 : (islLn.cur ? 1 : Math.max(0.25, 0.55 - Math.abs(islLn.index - Math.max(0, island.lyricIdx)) * 0.12))
+                                            Behavior on opacity { NumberAnimation { duration: 280 } }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: island.lyricsSynced && !!island.pl && island.pl.canSeek
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: if (island.pl && island.pl.canSeek) island.pl.position = islLn.modelData.t
+                                        }
+                                    }
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    visible: island.lyrics.length === 0
+                                    text: island.lyricsState === "none" ? I18n.tr("No lyrics found") : I18n.tr("Searching for lyrics\u2026")
+                                    color: Qt.rgba(1, 1, 1, 0.6)
+                                    font.family: root.fontForWeight(Font.Medium, root.fontFamily)
+                                    font.pixelSize: 13
+                                }
+                            }
+
+                            // previous / play-pause / next
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: parent.height - 56
+                                spacing: 34
+                                Repeater {
+                                    model: ["prev", "play", "next"]
+                                    delegate: Item {
+                                        id: islCtl
+                                        required property string modelData
+                                        width: modelData === "play" ? 40 : 34
+                                        height: 36
+                                        Glyph {
+                                            anchors.centerIn: parent
+                                            width: islCtl.modelData === "play" ? 28 : 24
+                                            height: width
+                                            kind: islCtl.modelData === "play" ? (island.pl && island.pl.isPlaying ? "pause" : "play") : islCtl.modelData
+                                            color: "white"
+                                            scale: islCtlMa.pressed ? 0.86 : 1
+                                            Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
+                                        }
+                                        MouseArea {
+                                            id: islCtlMa
+                                            anchors.fill: parent
+                                            enabled: !!island.pl
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: {
+                                                if (islCtl.modelData === "prev") island.pl.previous();
+                                                else if (islCtl.modelData === "next") island.pl.next();
+                                                else island.pl.togglePlaying();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
