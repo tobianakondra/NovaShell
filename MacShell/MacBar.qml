@@ -5040,7 +5040,7 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: ((ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi")) && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            mask: Region { item: maskItem; Region { item: island } Region { item: toastMask } }
+            mask: Region { item: maskItem; Region { item: island } Region { item: islandCard } Region { item: toastMask } }
 
             Item {
                 id: ui
@@ -5748,7 +5748,7 @@ Scope {
                     width: ui.width
                     height: root.barH
                     color: "transparent"      // Tahoe: the bar is fully clear, no fill and no border on any side
-                    MouseArea { anchors.fill: parent; onClicked: ui.pop = "" }
+                    MouseArea { anchors.fill: parent; onClicked: { ui.pop = ""; island.expanded = false } }
 
                     // ── left: Apple menu + app menus ──
                     Row {
@@ -5898,6 +5898,7 @@ Scope {
                         readonly property var pl: root.player
                         readonly property bool hasMusic: pl !== null && pl !== undefined && pl.trackTitle !== undefined && pl.trackTitle !== ""
                         property bool musicHold: false
+                        property bool expanded: false
                         property bool btShow: false
                         property bool btPrimed: false
                         property int prevBt: 0
@@ -5907,6 +5908,15 @@ Scope {
                         readonly property string mode: btShow ? "bt" : (showMusic ? "music" : "idle")
                         width: mode === "idle" ? 104 : (mode === "bt" ? 104 : 148)
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        function fmt(sec) {
+                            var v = Math.max(0, Math.round(sec)), m = Math.floor(v / 60), r = v % 60;
+                            return m + ":" + (r < 10 ? "0" : "") + r;
+                        }
+                        Timer {
+                            interval: 500; repeat: true
+                            running: island.expanded && !!island.pl && island.pl.isPlaying
+                            onTriggered: { try { island.pl.positionChanged(); } catch (e) { } }
+                        }
 
                         Connections {
                             target: island.pl
@@ -5914,6 +5924,7 @@ Scope {
                                 if (!island.pl) return;
                                 if (island.pl.isPlaying) { island.musicHold = true; musicCollapse.stop(); }
                                 else if (island.hasMusic) musicCollapse.restart();
+                                else island.expanded = false;
                             }
                         }
                         Timer { id: musicCollapse; interval: 5000; onTriggered: island.musicHold = false }
@@ -5943,6 +5954,12 @@ Scope {
                             color: Qt.rgba(0.04, 0.04, 0.05, 0.94)
                             border.width: 1
                             border.color: Qt.rgba(1, 1, 1, 0.10)
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: island.hasMusic
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: island.expanded = !island.expanded
+                            }
                         }
 
                         // Bluetooth: device connected (icon only)
@@ -6006,6 +6023,178 @@ Scope {
                                             loops: Animation.Infinite
                                             NumberAnimation { to: 14; duration: modelData * 2; easing.type: Easing.InOutSine }
                                             NumberAnimation { to: 4; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // expanded player card (below the bar)
+                        Rectangle {
+                            id: islandCard
+                            visible: island.expanded
+                            width: island.expanded ? 320 : 0
+                            height: island.expanded ? 176 : 0
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: island.height + 6
+                            radius: 28
+                            color: Qt.rgba(0.04, 0.04, 0.05, 0.96)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.10)
+                            MouseArea { anchors.fill: parent; onClicked: {} }
+
+                            // cover art
+                            Rectangle {
+                                id: islCardArt
+                                x: 14; y: 14
+                                width: 58; height: 58
+                                radius: 14
+                                color: Qt.rgba(1, 1, 1, 0.10)
+                                Glyph {
+                                    visible: islCardImg.status !== Image.Ready
+                                    anchors.centerIn: parent
+                                    width: 22; height: 22; kind: "note"; color: "white"
+                                }
+                                Item {
+                                    id: islCardArtMask
+                                    anchors.fill: parent
+                                    visible: false
+                                    layer.enabled: true
+                                    Rectangle { anchors.fill: parent; radius: islCardArt.radius; color: "black" }
+                                }
+                                Image {
+                                    id: islCardImg
+                                    anchors.fill: parent
+                                    source: island.pl && island.pl.trackArtUrl ? island.pl.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: islCardArtMask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 1.0
+                                    }
+                                }
+                            }
+
+                            // title + artist
+                            Column {
+                                x: islCardArt.x + islCardArt.width + 12
+                                y: 17
+                                width: islandCard.width - x - 54
+                                spacing: 2
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackTitle ? island.pl.trackTitle : ""
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                    font.pixelSize: 14; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: island.pl && island.pl.trackArtist ? island.pl.trackArtist : ""
+                                    color: Qt.rgba(1, 1, 1, 0.65)
+                                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            // small oscillating bars at the top right
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 18
+                                y: 22
+                                height: 16
+                                spacing: 3
+                                Repeater {
+                                    model: [520, 380, 460, 300]
+                                    delegate: Rectangle {
+                                        required property int modelData
+                                        width: 3; radius: 1.5; color: "white"
+                                        height: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        SequentialAnimation on height {
+                                            running: island.expanded && island.pl && island.pl.isPlaying
+                                            loops: Animation.Infinite
+                                            NumberAnimation { to: 16; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                            NumberAnimation { to: 4; duration: modelData * 2; easing.type: Easing.InOutSine }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // elapsed time, progress, remaining time
+                            readonly property bool hasLen: !!island.pl && island.pl.lengthSupported && island.pl.positionSupported && island.pl.length > 0
+                            readonly property real frac: hasLen ? Math.max(0, Math.min(1, island.pl.position / island.pl.length)) : 0
+                            Text {
+                                id: islElapsed
+                                x: 18; y: 88
+                                text: islandCard.hasLen ? island.fmt(island.pl.position) : "-:--"
+                                color: Qt.rgba(1, 1, 1, 0.55)
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                id: islRemain
+                                anchors.right: parent.right; anchors.rightMargin: 18; y: 88
+                                text: islandCard.hasLen ? "-" + island.fmt(Math.max(0, island.pl.length - island.pl.position)) : "--:--"
+                                color: Qt.rgba(1, 1, 1, 0.55)
+                                font.family: root.fontForWeight(Font.DemiBold, root.fontFamily)
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Rectangle {
+                                id: islCardTrack
+                                anchors.left: islElapsed.right; anchors.leftMargin: 10
+                                anchors.right: islRemain.left; anchors.rightMargin: 10
+                                y: 94
+                                height: 5; radius: 2.5
+                                color: Qt.rgba(1, 1, 1, 0.22)
+                                Rectangle {
+                                    width: parent.width * islandCard.frac; height: parent.height; radius: parent.radius
+                                    color: "white"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: islandCard.hasLen && !!island.pl && island.pl.canSeek
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: mouse => { island.pl.position = Math.max(0, Math.min(1, mouse.x / width)) * island.pl.length; }
+                                }
+                            }
+
+                            // previous / play-pause / next
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 120
+                                spacing: 34
+                                Repeater {
+                                    model: ["prev", "play", "next"]
+                                    delegate: Item {
+                                        id: islCtl
+                                        required property string modelData
+                                        width: modelData === "play" ? 40 : 34
+                                        height: 36
+                                        Glyph {
+                                            anchors.centerIn: parent
+                                            width: islCtl.modelData === "play" ? 28 : 24
+                                            height: width
+                                            kind: islCtl.modelData === "play" ? (island.pl && island.pl.isPlaying ? "pause" : "play") : islCtl.modelData
+                                            color: "white"
+                                            scale: islCtlMa.pressed ? 0.86 : 1
+                                            Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 3 } }
+                                        }
+                                        MouseArea {
+                                            id: islCtlMa
+                                            anchors.fill: parent
+                                            enabled: !!island.pl
+                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: {
+                                                if (islCtl.modelData === "prev") island.pl.previous();
+                                                else if (islCtl.modelData === "next") island.pl.next();
+                                                else island.pl.togglePlaying();
+                                            }
                                         }
                                     }
                                 }
