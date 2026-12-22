@@ -24,6 +24,7 @@ Item {
 
     property alias want: cap.want
     property bool wantLive: false
+    property bool stream: true          // render on demand: the kept-frame copy only refreshes while the glass streams
     property alias graceMs: cap.graceMs
     // `settling`: the window's SIZE is changing right now (a tiled window being re-laid out, a resize). Hyprland fails the capture frame that
     // is in flight when the size changes, and Quickshell then destroys the whole capture; the glass lost the window until it was rebuilt.
@@ -102,7 +103,7 @@ Item {
     Timer {
         id: keepT
         interval: 1000; repeat: true; triggeredOnStart: true
-        running: keep.on && glassCap.glassOn && cap.hasContent === true && !glassCap.fading && cap.want !== null && glassCap.visible
+        running: keep.on && glassCap.glassOn && glassCap.stream && cap.hasContent === true && !glassCap.fading && cap.want !== null && glassCap.visible
         onTriggered: keep.scheduleUpdate()
     }
 

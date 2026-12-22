@@ -1235,6 +1235,8 @@ Scope {
         property real grain: 0.03
         property real blur: 5               // backdrop blur radius, px (settings slider)
         property bool debug: false
+        // render on demand: live textures only while something moves / is open (see shell.qml glassStreaming)
+        property bool stream: !root.hub || root.hub.glassStreaming
         // Menus that are drawn scaled by the bar size (barPopupScale, around their top-left corner) pass that scale here: the glass shaders
         // position everything in the slab's own UNSCALED coordinates, but the backdrop that is captured has to be the region that really
         // sits behind the scaled menu (same idea as capLocal / capScreen of the Control Center). 1 = the slab is not scaled.
@@ -1293,7 +1295,7 @@ Scope {
                     id: bsrc
                     sourceItem: lg.glassFlip ? null : g.backdrop
                     hideSource: true
-                    live: true
+                    live: g.stream
                     visible: false
                     // screen region behind the (possibly scaled) slab: scaled about the slab's top-left corner (= bx, by)
                     sourceRect: Qt.rect(g.bx - (lg.p + lg.m) * g.capScale, g.by - (lg.p + lg.m) * g.capScale,
@@ -1316,7 +1318,7 @@ Scope {
                 ShaderEffectSource {
                     id: bblur
                     sourceItem: bblurFx
-                    live: true
+                    live: g.stream
                     visible: false
                 }
                 MultiEffect {
@@ -1334,7 +1336,7 @@ Scope {
                     id: bblur2
                     // the 2nd pass is a pure copy unless the blur radius exceeds one pass: skip it then (same pixels, one GPU pass less)
                     sourceItem: lg.bn > 1.0 ? bblur2Fx : null
-                    live: true
+                    live: g.stream
                     visible: false
                 }
                 ShaderEffect {
@@ -5256,6 +5258,10 @@ Scope {
                 }
                 readonly property bool isMenu: ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(pop) >= 0
                 readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || btPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible
+                // render on demand: a popover / menu on this screen keeps the backdrop live while it is open
+                readonly property bool glassBusy: root.liquidActive && (ui.anyVisible || ui.ccEdit || ui.pop !== "")
+                Binding { target: root.hub; property: "glassBarBusy"; value: ui.glassBusy }
+                readonly property bool glassStream: root.liquidActive && ((!!root.hub && root.hub.glassStreaming) || ui.glassBusy)
                 onAnyVisibleChanged: root.popCount += (anyVisible ? 1 : -1)
                 onPopChanged: {
                     if (pop !== "" && pop !== "spot") toneT.restart();
@@ -5403,7 +5409,7 @@ Scope {
                 ShaderEffectSource {
                     sourceItem: glassBackdrop.item
                     hideSource: true
-                    live: true
+                    live: ui.glassStream
                     width: 1; height: 1
                     opacity: 0.01
                     sourceRect: Qt.rect(0, 0, 1, 1)
@@ -5431,15 +5437,15 @@ Scope {
                             id: flatSrc
                             anchors.fill: parent
                             sourceItem: bd
-                            live: bd.hostShown && flatRoot.needed
+                            live: bd.hostShown && flatRoot.needed && ui.glassStream
                             hideSource: false
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed && ui.glassStream; hideSource: false }
+                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed && ui.glassStream; hideSource: false }
+                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed && ui.glassStream; hideSource: false }
+                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed && ui.glassStream; hideSource: false }
                     Item {
                         id: bd
                         // never drawn on screen: only captured by the glass (a ShaderEffectSource ignores its source's own
@@ -5572,6 +5578,7 @@ Scope {
                                     anchors.fill: parent
                                     placeholder: root.darkMode ? "#1e1e20" : "#f2f2f7"
                                     glassOn: ui.anyVisible || root.barGlass || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
+                                    stream: ui.glassStream
                                     want: gw.tl
                                     // While a screen recording / screen share runs the window captures sit out (root.captureQuiet). `hush` follows it
                                     // with a random 0.6 s spread, so dozens of captures never start or stop in the same instant (that burst, with a
@@ -5619,7 +5626,7 @@ Scope {
                                                                  || (root.barGlass && gw.y < root.barH + 40)
                                     Timer {
                                         interval: sv.hush ? 1500 : (bd.hostShown ? (sv.busy ? 250 : 1500) : 1000); repeat: true
-                                        running: !root.captureHeld && !sv.wantLive && sv.armed
+                                        running: !root.captureHeld && !sv.wantLive && sv.armed && ui.glassStream
                                                  && (!sv.hush || (bd.hostShown && (ui.anyVisible || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible)))
                                         onTriggered: sv.snap()
                                     }
@@ -8757,7 +8764,7 @@ Scope {
                         id: ccSrc
                         sourceItem: cc.glassFlip ? null : ui.glassSrc
                         hideSource: true
-                        live: true
+                        live: ui.glassStream
                         visible: false
                         sourceRect: cc.capScreen
                     }
@@ -8776,7 +8783,7 @@ Scope {
                     ShaderEffectSource {
                         id: ccBlur
                         sourceItem: ccBlurFx
-                        live: true
+                        live: ui.glassStream
                         visible: false
                     }
                     MultiEffect {
@@ -8793,7 +8800,7 @@ Scope {
                     ShaderEffectSource {
                         id: ccBlur2
                         sourceItem: (ccg.blur * ccg.blurMul) * 1.4 / 64.0 > 1.0 ? ccBlur2Fx : null
-                        live: true
+                        live: ui.glassStream
                         visible: false
                     }
                     GlassCtx {
@@ -9665,6 +9672,7 @@ Scope {
                     LGlass {
                         anchors.fill: parent
                         visible: swPanel.style !== "opaque"
+                        stream: swWin.visible
                         backdrop: swBackdrop.item
                         shaderUrl: root.glassShaderUrl
                         liquid: root.liquidActive
@@ -9823,6 +9831,7 @@ Scope {
 
                     LGlass {
                         anchors.fill: parent
+                        stream: wpWin.visible
                         backdrop: wpBackdrop.item
                         shaderUrl: root.glassShaderUrl
                         liquid: root.liquidActive
@@ -10203,6 +10212,7 @@ Scope {
                     Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                     LGlass {
                         anchors.fill: parent
+                        stream: osdWin.visible
                         backdrop: osdBackdrop.item
                         shaderUrl: root.glassShaderUrl
                         liquid: root.liquidActive

@@ -5406,6 +5406,10 @@ Scope {
                 }
 
                 readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing
+                // render on demand: live textures only while the Dock is shown/hovered/animating or the hub reports a change
+                readonly property bool dockBusy: revealed || dragging || tearing || menuOpen || strength > 0.001
+                Binding { target: root.hub; property: "glassDockBusy"; value: root.liquidActive && ui.dockBusy }
+                readonly property bool dockStream: root.liquidActive && !ui.tucked && (ui.dockBusy || (!!root.hub && root.hub.glassStreaming))
                 readonly property real refLeft: (width - root.totalW0) / 2
                 readonly property real activeTop: height - root.margin - root.bgHeight
                                                   - root.iconSize * (root.effMag - 1) - 12
@@ -5446,15 +5450,15 @@ Scope {
                             id: flatSrc
                             anchors.fill: parent
                             sourceItem: bd
-                            live: true
+                            live: ui.dockStream
                             hideSource: false
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: ui.dockStream; hideSource: false }
+                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: ui.dockStream; hideSource: false }
+                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: ui.dockStream; hideSource: false }
+                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: ui.dockStream; hideSource: false }
                     Item {
                         id: bd
                         x: 0; y: 0
@@ -5499,7 +5503,7 @@ Scope {
                         LiveWall {
                             anchors.fill: parent
                             video: root.bar ? root.bar.glassVideo : ""
-                            live: root.glassLive
+                            live: root.glassLive && ui.dockStream
                             paused: !!root.bar && (root.bar.gaming || root.bar.screenCovered[win.modelData.name] === true)
                         }
 
@@ -5552,6 +5556,7 @@ Scope {
                                     anchors.fill: parent
                                     placeholder: (root.bar ? root.bar.darkMode : true) ? "#1e1e20" : "#f2f2f7"
                                     glassOn: !ui.tucked
+                                    stream: ui.dockStream
                                     want: (gw.near && !gw.released) ? gw.tl : null
                                     // Real-time glass ON: a window that reaches the Dock STREAMS (live: every frame the compositor renders), windows
                                     // elsewhere refresh at 30 Hz-ish single shots (5 Hz when far away) so they are fresh the moment they slide under the Dock.
@@ -5560,11 +5565,11 @@ Scope {
                                     readonly property bool canRun: !quiet && !ui.menuOpen && (root.glassRT
                                         ? !(root.hub && root.hub.captureQuiet) && !(root.bar && root.bar.gaming) && !gw.gone && !gw.closing
                                         : (!root.glassHold && !ui.tucked))
-                                    wantLive: root.glassRT && canRun && gw.overlap && !ui.tucked
+                                    wantLive: root.glassRT && canRun && gw.overlap && !ui.tucked && ui.dockStream
                                     Timer {
-                                        interval: root.glassRT ? (gw.overlap ? 33 : 500) : 66
+                                        interval: ui.dockStream ? (root.glassRT ? (gw.overlap ? 33 : 500) : 66) : 1000
                                         repeat: true
-                                        running: sc.canRun && !sc.wantLive && sc.armed
+                                        running: sc.canRun && !sc.wantLive && sc.armed && !ui.tucked
                                         onTriggered: sc.snap()
                                     }
                                     onHeldChanged: { if (held !== null && sc.canRun) firstShot.restart(); }
@@ -5691,7 +5696,7 @@ Scope {
                                 id: bsrc
                                 sourceItem: glassBackdrop.item
                                 hideSource: true
-                                live: !ui.tucked && !ui.menuOpen
+                                live: ui.dockStream
                                 visible: false
                                 sourceRect: Qt.rect(dg.capX, dg.capY, dg.capW, dg.capH)
                                 textureSize: Qt.size(Math.max(1, Math.round(dg.capW * dg.ds)), Math.max(1, Math.round(dg.capH * dg.ds)))
@@ -5711,7 +5716,7 @@ Scope {
                             ShaderEffectSource {
                                 id: bblur
                                 sourceItem: bblurFx
-                                live: !ui.tucked && !ui.menuOpen
+                                live: ui.dockStream
                                 visible: false
                             }
                             MultiEffect {
@@ -5729,7 +5734,7 @@ Scope {
                                 id: bblur2
                                 // the 2nd pass is a pure copy unless the blur radius exceeds one pass: skip it then (same pixels, one GPU pass less)
                                 sourceItem: dg.bn > 1.0 ? bblur2Fx : null
-                                live: !ui.tucked && !ui.menuOpen
+                                live: ui.dockStream
                                 visible: false
                             }
                             ShaderEffect {
