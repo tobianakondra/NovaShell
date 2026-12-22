@@ -5906,7 +5906,7 @@ Scope {
                         readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "idle" ? 104 : (mode === "volume" ? 128 : 112)
+                        width: mode === "idle" ? 104 : (mode === "volume" ? 128 : (mode === "bt" ? 112 : 160))
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
@@ -5979,10 +5979,11 @@ Scope {
                             }
                         }
 
-                        // music: cover art only
+                        // music: cover art on the left
                         Row {
                             visible: island.mode === "music"
-                            anchors.centerIn: parent
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
                             Item {
                                 width: 22; height: 22
                                 Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
