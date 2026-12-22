@@ -5890,8 +5890,8 @@ Scope {
                         id: island
                         visible: root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 4
-                        height: Math.max(18, parent.height - 8)
+                        y: 1
+                        height: Math.max(18, parent.height - 2)
                         transformOrigin: Item.Center
                         scale: root.barWidgetScale
 
@@ -5906,7 +5906,7 @@ Scope {
                         readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "idle" ? 104 : (mode === "volume" ? 128 : (mode === "bt" ? 112 : 160))
+                        width: mode === "idle" ? 104 : (mode === "volume" ? 124 : (mode === "bt" ? 104 : 128))
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
@@ -5985,7 +5985,7 @@ Scope {
                             x: 8
                             anchors.verticalCenter: parent.verticalCenter
                             Item {
-                                width: 22; height: 22
+                                width: island.height - 6; height: width
                                 Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
                                 Glyph {
                                     visible: islArt.status !== Image.Ready
