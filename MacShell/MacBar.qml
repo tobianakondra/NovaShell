@@ -5040,7 +5040,7 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: ((ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi")) && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            mask: Region { item: maskItem; Region { item: island } Region { item: islandCard } Region { item: toastMask } }
+            mask: Region { item: maskItem; Region { item: island } Region { item: toastMask } }
 
             Item {
                 id: ui
@@ -5885,13 +5885,12 @@ Scope {
                         }
                     }
 
-                    // ── centre: Dynamic Island (music, Bluetooth device, volume) ──
+                    // ── centre: Dynamic Island (music, Bluetooth device) ──
                     Item {
                         id: island
                         visible: root.barWidgetEnabled("dynamicIsland")
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 1
-                        height: Math.max(18, parent.height - 2)
                         transformOrigin: Item.Center
                         scale: root.barWidgetScale
 
@@ -5906,8 +5905,10 @@ Scope {
                         property string btIcon: "bluetooth"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
                         readonly property string mode: btShow ? "bt" : (showMusic ? "music" : "idle")
-                        width: mode === "idle" ? 104 : (mode === "bt" ? 104 : 148)
-                        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        width: expanded ? 320 : (mode === "idle" ? 104 : (mode === "bt" ? 104 : 148))
+                        height: expanded ? 176 : Math.max(18, parent.height - 2)
+                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                         function fmt(sec) {
                             var v = Math.max(0, Math.round(sec)), m = Math.floor(v / 60), r = v % 60;
                             return m + ":" + (r < 10 ? "0" : "") + r;
@@ -5950,22 +5951,26 @@ Scope {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: height / 2
+                            radius: Math.min(height / 2, 28)
                             color: Qt.rgba(0.04, 0.04, 0.05, 0.94)
                             border.width: 1
                             border.color: Qt.rgba(1, 1, 1, 0.10)
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: island.hasMusic
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: island.expanded = !island.expanded
-                            }
+                        }
+                        MouseArea {
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width
+                            height: Math.max(18, barBg.height - 2)
+                            enabled: island.hasMusic
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: island.expanded = !island.expanded
                         }
 
                         // Bluetooth: device connected (icon only)
                         Row {
-                            visible: island.mode === "bt"
-                            anchors.centerIn: parent
+                            visible: island.mode === "bt" && !island.expanded
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: (barBg.height - 2 - height) / 2
                             Glyph {
                                 width: 16; height: 16
                                 kind: island.btIcon
@@ -5975,8 +5980,10 @@ Scope {
 
                         // music: cover art on the left, oscillating bars on the right
                         Item {
-                            visible: island.mode === "music"
-                            anchors.fill: parent
+                            visible: island.mode === "music" && !island.expanded
+                            x: 0; y: 0
+                            width: parent.width
+                            height: Math.max(18, barBg.height - 2)
                             Item {
                                 x: 10
                                 anchors.verticalCenter: parent.verticalCenter
@@ -6028,19 +6035,11 @@ Scope {
                                 }
                             }
                         }
-                        // expanded player card (below the bar)
-                        Rectangle {
+                        // expanded player content (the pill itself grows into a card)
+                        Item {
                             id: islandCard
                             visible: island.expanded
-                            width: island.expanded ? 320 : 0
-                            height: island.expanded ? 176 : 0
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: island.height + 6
-                            radius: 28
-                            color: Qt.rgba(0.04, 0.04, 0.05, 0.96)
-                            border.width: 1
-                            border.color: Qt.rgba(1, 1, 1, 0.10)
-                            MouseArea { anchors.fill: parent; onClicked: {} }
+                            anchors.fill: parent
 
                             // cover art
                             Rectangle {
