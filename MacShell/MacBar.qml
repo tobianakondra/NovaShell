@@ -6292,6 +6292,8 @@ Scope {
                         Item {
                             id: islandCard
                             visible: island.expanded
+                            readonly property bool loopOn: !!island.pl && island.pl.loopSupported && island.pl.loopState !== MprisLoopState.None
+                            readonly property bool loopTrack: !!island.pl && island.pl.loopSupported && island.pl.loopState === MprisLoopState.Track
                             anchors.fill: parent
 
                             // cover art
@@ -6422,13 +6424,52 @@ Scope {
                                 }
                             }
 
-                            // lyrics button (top right corner) + lyrics view
+                            // loop button (bottom left corner)
+                            Item {
+                                id: islLoopBtn
+                                z: 5
+                                x: 12
+                                y: parent.height - 53
+                                width: 30; height: 30
+                                opacity: (island.pl && island.pl.loopSupported) ? 1 : 0.35
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 15
+                                    color: Qt.rgba(1, 1, 1, islandCard.loopOn ? 0.16 : 0.0)
+                                }
+                                PlayerGlyph {
+                                    anchors.centerIn: parent
+                                    width: 20; height: 19
+                                    kind: "repeat"
+                                    col: islandCard.loopOn ? "white" : Qt.rgba(1, 1, 1, 0.75)
+                                }
+                                Text {
+                                    visible: islandCard.loopTrack
+                                    anchors.centerIn: parent
+                                    text: "1"
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.Bold, root.fontFamily)
+                                    font.pixelSize: 9; font.weight: Font.Bold
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !!island.pl && island.pl.loopSupported
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: {
+                                        // off -> repeat all -> repeat song -> off (same order as the Player widget)
+                                        var ls = island.pl.loopState;
+                                        island.pl.loopState = ls === MprisLoopState.None ? MprisLoopState.Playlist
+                                            : (ls === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None);
+                                    }
+                                }
+                            }
+                            // lyrics button (bottom right corner) + lyrics view
                             Item {
                                 id: islLyricsBtn
                                 z: 5
                                 anchors.right: parent.right
                                 anchors.rightMargin: 12
-                                y: 10
+                                y: parent.height - 53
                                 width: 30; height: 30
                                 Rectangle {
                                     anchors.fill: parent
@@ -6454,8 +6495,8 @@ Scope {
                                 id: islLyr
                                 visible: island.lyricsOn
                                 x: 16; y: 14
-                                width: parent.width - 32 - 36
-                                height: parent.height - 14 - 54
+                                width: parent.width - 32
+                                height: parent.height - 14 - 68
                                 ListView {
                                     id: islLyrList
                                     anchors.fill: parent
