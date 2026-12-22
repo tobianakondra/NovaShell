@@ -5957,13 +5957,13 @@ Scope {
                             border.color: Qt.rgba(1, 1, 1, 0.10)
                         }
                         MouseArea {
-                            anchors.top: parent.top
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: parent.width
-                            height: Math.max(18, barBg.height - 2)
-                            enabled: island.hasMusic
+                            anchors.fill: parent
+                            enabled: island.expanded || island.hasMusic
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: island.expanded = !island.expanded
+                            onClicked: {
+                                if (island.expanded) island.expanded = false;
+                                else if (island.hasMusic) island.expanded = true;
+                            }
                         }
 
                         // Bluetooth: device connected (icon only)
