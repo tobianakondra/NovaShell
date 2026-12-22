@@ -517,6 +517,8 @@ var strings = {
     "Dark Mode": "Modo oscuro",
     "Now Playing": "Reproduciendo",
     "Not Playing": "En pausa",
+    "Screenshot": "Captura de pantalla",
+    "Select area": "Elegir área",
     "Screen Recording": "Grabación de pantalla",
     "Screen Sharing": "Compartir pantalla",
     "Microphone": "Micrófono",
