@@ -5903,10 +5903,9 @@ Scope {
                         property int prevBt: 0
                         property string btLabel: ""
                         property string btIcon: "bluetooth"
-                        readonly property bool showVol: root.osdVisible && root.osdKind === "volume"
                         readonly property bool showMusic: hasMusic && (pl.isPlaying || musicHold)
-                        readonly property string mode: showVol ? "volume" : (btShow ? "bt" : (showMusic ? "music" : "idle"))
-                        width: mode === "idle" ? 104 : (mode === "volume" ? 124 : (mode === "bt" ? 104 : 128))
+                        readonly property string mode: btShow ? "bt" : (showMusic ? "music" : "idle")
+                        width: mode === "idle" ? 104 : (mode === "bt" ? 104 : 148)
                         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                         Connections {
@@ -5946,28 +5945,6 @@ Scope {
                             border.color: Qt.rgba(1, 1, 1, 0.10)
                         }
 
-                        // volume: speaker + level bar
-                        Row {
-                            visible: island.mode === "volume"
-                            anchors.centerIn: parent
-                            spacing: 7
-                            Glyph {
-                                width: 16; height: 16
-                                kind: "speaker"
-                                level: root.muted ? 0 : (root.volume < 0.34 ? 1 : (root.volume < 0.67 ? 2 : 3))
-                                color: "white"
-                            }
-                            Rectangle {
-                                width: 62; height: 5; radius: 2.5
-                                color: Qt.rgba(1, 1, 1, 0.25)
-                                Rectangle {
-                                    width: parent.width * (root.muted ? 0 : Math.max(0, Math.min(1, root.volume)))
-                                    height: parent.height; radius: parent.radius
-                                    color: "white"
-                                }
-                            }
-                        }
-
                         // Bluetooth: device connected (icon only)
                         Row {
                             visible: island.mode === "bt"
@@ -5984,7 +5961,7 @@ Scope {
                             visible: island.mode === "music"
                             anchors.fill: parent
                             Item {
-                                x: 8
+                                x: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: island.height - 6; height: width
                                 Rectangle { id: islArtMask; anchors.fill: parent; radius: 5; visible: false; layer.enabled: true }
@@ -6011,7 +5988,7 @@ Scope {
                             }
                             Row {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 10
+                                anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: 14
                                 spacing: 2.5

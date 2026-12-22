@@ -1810,7 +1810,7 @@ Scope {
                     }
                     SRow {
                         t: pal; title: I18n.tr("Dynamic Island")
-                        subtitle: I18n.tr("Shows music, a connected Bluetooth device and volume changes in a pill at the center of the Menu Bar")
+                        subtitle: I18n.tr("Shows media playback and a connected Bluetooth device in a pill at the center of the Menu Bar")
                         SSwitch { t: pal; checked: root.bar ? root.bar.barWidgetEnabled("dynamicIsland") : false; onToggled: v => { if (root.bar) root.bar.setBarWidget("dynamicIsland", v); } }
                     }
                     SRow {

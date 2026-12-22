@@ -350,7 +350,7 @@ var strings = {
     "Workspace switcher": "Conmutador de escritorios",
     "Hidden while the Dynamic Island is on": "Se oculta mientras la Dynamic Island está activada",
     "Dynamic Island": "Dynamic Island",
-    "Shows music, a connected Bluetooth device and volume changes in a pill at the center of the Menu Bar": "Muestra la música, un dispositivo Bluetooth conectado y los cambios de volumen en una píldora en el centro de la barra de menús",
+    "Shows media playback and a connected Bluetooth device in a pill at the center of the Menu Bar": "Muestra la reproducción multimedia y un dispositivo Bluetooth conectado en una píldora en el centro de la barra de menús",
     "Device connected": "Dispositivo conectado",
     "Spotlight search": "Búsqueda Spotlight",
     "Wi-Fi and network": "Wi-Fi y red",

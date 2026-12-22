@@ -351,7 +351,7 @@ var strings = {
     "Workspace switcher": "Переключатель рабочих столов",
     "Hidden while the Dynamic Island is on": "Скрыт, пока включён Dynamic Island",
     "Dynamic Island": "Dynamic Island",
-    "Shows music, a connected Bluetooth device and volume changes in a pill at the center of the Menu Bar": "Показывает музыку, подключённое Bluetooth-устройство и изменение громкости в капсуле по центру строки меню",
+    "Shows media playback and a connected Bluetooth device in a pill at the center of the Menu Bar": "Показывает воспроизведение медиа и подключённое Bluetooth-устройство в капсуле по центру строки меню",
     "Device connected": "Устройство подключено",
     "Spotlight search": "Поиск Spotlight",
     "Wi-Fi and network": "Wi-Fi и сеть",
